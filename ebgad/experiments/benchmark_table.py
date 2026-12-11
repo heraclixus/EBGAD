@@ -1,6 +1,6 @@
 """Tables of a set of label-free runs: what each way of selecting a score gives, and what edge weights change.
 
-Usage: python ebgad/experiments/benchmark_table.py RESULTS_DIR [--compare OTHER_DIR] [--out FILE.json]
+Usage: python ebgad/experiments/benchmark_table.py RESULTS_DIR [--compare OTHER_DIR ...] [--out FILE.json]
 
 RESULTS_DIR holds the <dataset>.json files written by run_ebgad.py; only those files are read. AUROC (%):
 
@@ -9,7 +9,8 @@ RESULTS_DIR holds the <dataset>.json files written by run_ebgad.py; only those f
   excess   the pick of the excess-mass rule (--select excess), with its name
   best     the best member of the bank, which needs the labels to be found (an upper reference, not a method)
 
-With --compare the same runs in OTHER_DIR (for example with --edge-weights count) are set next to them.
+With --compare the same runs in each OTHER_DIR (for example with --edge-weights count, or --graph affinity) are
+set next to them; "same" marks a run whose weights turned out equal on every pair, which is the first run again.
 """
 import argparse
 import glob
@@ -43,7 +44,7 @@ def summary(res):
     excess = (res.get("selection") or {}).get("excess_pick")
     return {"n": res["n"], "modes": res["k"], "EQ": m.get("EQ"), "J*": m.get("J*"), "R": m.get("R"),
             "excess_pick": excess, "excess": m.get(excess), "best_member": best, "best": members[best],
-            "edge_weights": res.get("edge_weights", "none")}
+            "edge_weights": res.get("edge_weights", "none"), "graph": res.get("graph", "original")}
 
 
 def fmt(v):
@@ -64,34 +65,56 @@ def selection_table(rows):
         print("| **%s** | | | %s | %s | %s | %s | %s |" % ((tag,) + tuple(f(vals[c]) for c in cols)))
 
 
-def compare_table(rows, other):
-    print("| Dataset | Weights | EQ | with weights | J* | with weights | R | with weights |")
-    print("|---|---|---|---|---|---|---|---|")
+def variant(rows):
+    """What distinguishes a set of runs from the plain ones: affinity weights, stored weights or counts."""
+    graphs = {r["graph"] for r in rows.values()}
+    weights = {r["edge_weights"] for r in rows.values()} - {"none"}
+    if graphs == {"affinity"}:
+        return "affinity"
+    return "count" if any(w.startswith("count") for w in weights) else ("stored" if weights else "other")
+
+
+def compare_table(rows, others):
+    tags = list(others)
+    head = []
+    for c in ("EQ", "J*", "R"):
+        head += [c] + ["%s" % t for t in tags]
+    print("| Dataset | " + " | ".join(head) + " |")
+    print("|" + "---|" * (len(head) + 1))
     for name, r in rows.items():
-        if name not in other:
-            continue
-        o = other[name]
-        same = all(r[c] == o[c] for c in ("EQ", "J*", "R", "best"))
         cells = []
         for c in ("EQ", "J*", "R"):
-            cells += [fmt(r[c]), "same" if same else fmt(o[c])]
-        print("| %s | %s | %s |" % (NAMES.get(name, name), o["edge_weights"], " | ".join(cells)))
+            cells.append(fmt(r[c]))
+            for t in tags:
+                o = others[t].get(name)
+                cells.append("-" if o is None else "same" if o["edge_weights"] == "count-uniform" else fmt(o[c]))
+        print("| %s | %s |" % (NAMES.get(name, name), " | ".join(cells)))
+    means = []
+    for c in ("EQ", "J*", "R"):
+        means.append("%.1f" % np.mean([r[c] for r in rows.values()]))
+        for t in tags:
+            vals = [others[t][n][c] for n in rows if n in others[t]]
+            means.append("%.1f" % np.mean(vals) if len(vals) == len(rows) else "-")
+    print("| **Mean** | %s |" % " | ".join(means))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("results_dir")
-    ap.add_argument("--compare", default=None, help="a second results directory with the same datasets")
+    ap.add_argument("--compare", nargs="+", default=[], help="other results directories with the same datasets")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     rows = {k: summary(v) for k, v in load(args.results_dir).items()}
     selection_table(rows)
     out = {"runs": rows}
     if args.compare:
-        other = {k: summary(v) for k, v in load(args.compare).items()}
+        others = {}
+        for path in args.compare:
+            other = {k: summary(v) for k, v in load(path).items()}
+            others[variant(other)] = other
         print()
-        compare_table(rows, other)
-        out["compare"] = other
+        compare_table(rows, others)
+        out["compare"] = others
     if args.out:
         with open(args.out, "w") as fh:
             json.dump(out, fh, indent=1)

@@ -53,7 +53,7 @@ def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled, me
     evaluable = (y == 0) | (y == 1)
     auc = lambda s, test: 100.0 * roc_auc_score(y[test], np.nan_to_num(s[test]))
     rec = {"n": int(evaluable.sum()), "anomaly_rate": float(100 * (y[evaluable] == 1).mean()), "bank": len(scores),
-           "default": default, "features": features is not None, "fracs": {}}
+           "default": default, "features": features is not None, "draws": draws, "fracs": {}}
     for p in fracs:
         cells = {k: [] for k in ("free", "rule", "select", "stack", "+feat", "n_anomalies", "switch")}
         choices = {}
