@@ -1,3 +1,4 @@
-"""Graph operators (Laplacians, spectra), the PCA encoder and score networks shared by soc/ and ebgad/.
+"""Graph operators (Laplacians of weighted or unweighted graphs, spectra), the PCA encoder, and the wrapper of the
+DiffGAD baseline.
 
 The package name is historical."""

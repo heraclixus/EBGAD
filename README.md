@@ -15,7 +15,7 @@ to reach its observed features. No neural network is trained, and labels are use
 |---|---|
 | `ebgad/` | The EB-GAD package: spectrum and template (`prep`), empirical-Bayes fit (`fit`), transport score bank (`scores`), exact per-node null distributions (`nulls`), label-free selection (`select`, `twogroups`), hierarchical scale prior and marginal surprise (`hier`, `surprise`). |
 | `run_ebgad.py` | Entry point of the package: load, preprocess, fit, score, select, report. |
-| `soc/`, `bridge/` | Core of the implementation behind the paper's experiments: GOU trainer, prior optimizer and transport scores (`soc/`); graph operators, spectra and the PCA encoder (`bridge/`). The package names are historical. |
+| `soc/`, `bridge/` | Core that the package builds on: the residual template, the affinity operators and the empirical-Bayes prior optimizer (`soc/`); graph operators, spectra and the PCA encoder (`bridge/`). The package names are historical. |
 | `baselines/` | Runners for the baselines. Third-party code is not redistributed, see `baselines/README.md`. |
 | `ebgad/ebsmooth.py`, `ebgad/edgeleg.py`, `docs/ebsmooth.md` | Matrix-free EB smoothing (no eigendecomposition, exact null) and the edge statistic. |
 | `docs/weighted_graphs.md` | Graphs with edge weights: how to give them and what they change. |

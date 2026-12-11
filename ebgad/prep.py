@@ -1,7 +1,7 @@
 """Preprocessing: features, spectrum, template, residual.
 
-Mirrors the non-neural part of ``soc.soc_trainer.SOCTrainer._setup`` so that
-the paper's equilibrium numbers reproduce, but keeps everything in plain
+Mirrors the preprocessing of the paper's experiment code (``SOCTrainer._setup``, at the tag neurips2026) so
+that the paper's equilibrium numbers reproduce, but keeps everything in plain
 numpy float64 after the eigendecomposition and caches eigenpairs on disk.
 
 Order of operations (as in the code that produced the paper's tables):

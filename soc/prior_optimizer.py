@@ -1,15 +1,15 @@
-"""Closed-form empirical Bayes prior optimization via marginal likelihood.
+"""Closed-form empirical-Bayes prior optimization.
 
-Implements coordinate descent on the marginal likelihood (Theorem 2):
-    log p(D|φ) = -Σ_j S_j/(2D_j) - nd/(2k) Σ_j log(D_j) + const
+The fit used by the ebgad package is the stationary residual likelihood of the paper (its Theorem 1),
 
-where D_j = λ⁻¹ + (1-exp(-2αTq_j))/q_j and S_j is the empirical spectral
-energy on eigenmode j.
+    log p(D | rho, kappa) = -1/2 sum_j q_j S_j + d/2 sum_j log q_j + const,
+    q_j = rho (kappa^2 + lambda_j)^nu + (1 - rho),
 
-Usage:
-    optimizer = PriorOptimizer(data, device='cuda')
-    result = optimizer.optimize()
-    print(result.best_config, result.best_marglik)
+with S_j the spectral energy of the residual on eigenmode j and d the feature dimension:
+``marginal_log_likelihood_stationary`` evaluates it, ``solve_rho_newton`` maximizes it in rho (it is concave in
+rho), and ``gamma_jacobian_correction`` is the log-Jacobian of the residual map, needed to compare template
+bandwidths by the likelihood of the features. The other optimizers (finite-horizon likelihoods, coordinate
+descent, L-BFGS-B, two-scale precisions) are the alternatives studied for the paper.
 """
 from __future__ import annotations
 
