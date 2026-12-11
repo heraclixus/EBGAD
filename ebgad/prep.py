@@ -8,6 +8,11 @@ Order of operations (as in the code that produced the paper's tables):
     raw x -> [PCA on raw x] -> z-score -> spectrum -> template -> residual
 The appendix states PCA after z-scoring; ``pca_order="paper"`` gives that.
 
+Nullspace. The eigenvalue 0 of the Laplacian has one eigenvector per connected component. Its multiplicity is
+counted from the graph (``null_dimension``), not from the computed eigenvalues: those come out as rounding noise
+of either sign around 1e-7, and a tolerance on them drops an arbitrary subset (on Amazon, with 331 components,
+216 or 69 of the null modes depending on the rounding).
+
 Edge weights. With ``edge_weight`` the Laplacian is that of the weighted graph, L = I - D^-1/2 W D^-1/2 with
 weighted degrees, and everything downstream (template, fit, scores, nulls) is unchanged: they only see the
 eigenpairs. ``resolve_edge_weights`` turns the ``--edge-weights`` choice of the entry points into the weights.
@@ -30,7 +35,6 @@ from bridge.graph_ops import (
 )
 from soc.soc_bridge import (
     affinity_to_weights,
-    apply_modeled_subspace,
     compute_affinity_refined_laplacian,
     compute_affinity_refined_laplacian_sparse,
     compute_local_affinity,
@@ -127,6 +131,55 @@ class Spectrum:
     graph: str
     k: int
     truncated: bool
+    n_null: int = 0            # how many of the computed modes (the first ones) span the Laplacian nullspace
+
+
+def null_dimension(L_sparse: torch.Tensor, n: int, graph: str, dense: bool, self_loop: np.ndarray) -> int:
+    """Exact multiplicity of the eigenvalue 0 of the Laplacian that was decomposed, from the graph's structure.
+
+    Every connected component with at least two nodes contributes one null mode. A node without neighbors is a
+    1 x 1 block whose eigenvalue is its diagonal entry: 0 when its only edge is a self-loop; for a node with no
+    edge at all, 1 in the dense builders and in the affinity operator and 0 in the sparse builder of the input
+    graph (``dense`` says which matrix was decomposed). Edges of weight zero do not connect.
+    """
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    L = L_sparse.coalesce()
+    idx = L.indices().numpy()
+    vals = L.values().numpy()
+    off = (idx[0] != idx[1]) & (vals != 0)
+    A = sp.csr_matrix((np.ones(int(off.sum())), (idx[0][off], idx[1][off])), shape=(n, n))
+    ncomp, labels = connected_components(A, directed=False)
+    sizes = np.bincount(labels, minlength=ncomp)
+    single = sizes[labels] == 1
+    if graph == "affinity":
+        diag = np.zeros(n)
+        on = idx[0] == idx[1]
+        diag[idx[0][on]] = vals[on]
+        null_single = single & (np.abs(diag) < 1e-6)
+    else:
+        null_single = single & (self_loop | (not dense))
+    return int((sizes > 1).sum() + null_single.sum())
+
+
+def modeled_mask(spec: "Spectrum", mode: str) -> np.ndarray:
+    """Which computed modes are modeled: all of them ("legacy") or all but the nullspace ("drop_nullspace").
+
+    The environment variable EBGAD_SUBSPACE ("keep" or "drop") overrides the mode. If every computed mode is
+    in the nullspace (a truncated spectrum of a graph with many components), all are kept.
+    """
+    forced = os.environ.get("EBGAD_SUBSPACE")
+    if forced == "keep":
+        mode = "legacy"
+    elif forced == "drop":
+        mode = "drop_nullspace"
+    k = len(spec.lam)
+    if mode in ("legacy", "full", "all"):
+        return np.ones(k, dtype=bool)
+    if mode in ("drop_nullspace", "exclude_nullspace", "project_nullspace"):
+        mask = np.arange(k) >= min(int(spec.n_null), k)
+        return mask if mask.any() else np.ones(k, dtype=bool)
+    raise ValueError(f"Unknown modeled_subspace mode: {mode!r}")
 
 
 def _sparse_diag(L: torch.Tensor) -> torch.Tensor:
@@ -212,6 +265,22 @@ def compute_spectrum(
             force_full = True
     k_eff = None if force_full else (k if k is not None else auto_truncation(n))
     truncated = k_eff is not None
+    # Which matrix is decomposed below: a dense Laplacian, or the sparse one (LOBPCG, block-diagonal route).
+    if graph == "original":
+        if truncated:
+            dense = n <= 2 * k_eff
+        elif force_full or n >= LARGE_N:
+            dense = largest_component(L_sparse, n) > BLOCK_MAX_SIZE
+        else:
+            dense = True
+    else:
+        dense = n < AFFINITY_DENSE_N and not truncated
+    loops = edge_index[0] == edge_index[1]
+    if edge_weight is not None:
+        loops = loops & (torch.as_tensor(edge_weight).reshape(-1) > 0)
+    self_loop = np.zeros(n, dtype=bool)
+    self_loop[edge_index[0][loops].cpu().numpy()] = True
+    n_null = null_dimension(L_sparse, n, graph, dense, self_loop)
     key = None
     if cache_dir:
         os.makedirs(cache_dir, exist_ok=True)
@@ -220,7 +289,8 @@ def compute_spectrum(
 
     if key and os.path.exists(key):
         z = np.load(key)
-        return Spectrum(z["lam"], z["V"], L_sparse, graph, int(z["V"].shape[1]), truncated)
+        return Spectrum(z["lam"], z["V"], L_sparse, graph, int(z["V"].shape[1]), truncated,
+                        min(n_null, int(z["V"].shape[1])))
 
     # Dense paths run eigh in float64 (the paper's SOCTrainer path used float32,
     # which leaves ~1e-3 eigenvector error; exact nulls and the permutation
@@ -256,7 +326,7 @@ def compute_spectrum(
     lam_np, V_np = lam_np[order], V_np[:, order]
     if key:
         np.savez(key, lam=lam_np, V=V_np)
-    return Spectrum(lam_np, V_np, L_sparse, graph, int(V_np.shape[1]), truncated)
+    return Spectrum(lam_np, V_np, L_sparse, graph, int(V_np.shape[1]), truncated, min(n_null, int(V_np.shape[1])))
 
 
 def rayleigh_ritz_refine(L_sparse: torch.Tensor, V: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -360,9 +430,9 @@ def prepare(
         )
         m_np = m_t.numpy().astype(np.float64)
 
-    lam_mod_t, V_mod_t, _mask = apply_modeled_subspace(lam_all_t, V_all_t, mode=subspace)
-    lam_mod = lam_mod_t.numpy().astype(np.float64)
-    V_mod = V_mod_t.numpy().astype(np.float64)
+    keep = torch.from_numpy(modeled_mask(spec, subspace))
+    lam_mod = lam_all_t[keep].numpy().astype(np.float64)
+    V_mod = V_all_t[:, keep].numpy().astype(np.float64)
     delta = x_np - m_np
     Xi = V_mod.T @ delta
     M_hat = V_mod.T @ m_np
