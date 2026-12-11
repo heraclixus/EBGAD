@@ -1,7 +1,8 @@
 """What do a few labels buy? The rule of ebgad/labels.py on score dumps, at several label fractions.
 
 Usage: PYTHONPATH=. python ebgad/experiments/label_fraction.py RESULTS_DIR [dataset ...]
-       [--fracs 0.005,0.01,0.02,0.05,0.1,0.2] [--draws 20] [--features] [--out FILE.json]
+       [--fracs 0.005,0.01,0.02,0.05,0.1,0.2] [--draws 20] [--features] [--alpha 0.05] [--min-labeled 5]
+       [--members] [--out FILE.json]
 
 RESULTS_DIR holds the <dataset>.json and <dataset>_scores.npz files written by run_ebgad.py. For every fraction,
 that share of the evaluable nodes is labeled at random (so the number of labeled anomalies varies, and can be 0),
@@ -14,7 +15,8 @@ the draws:
   stack   logistic regression on the ranks of the bank, no guard
   +feat   logistic regression on the bank and the node features, no guard (with --features)
 
-"switch" is the share of draws in which the rule left the label-free selection.
+"switch" is the share of draws in which the rule left the label-free selection. The defaults are those of
+run_ebgad.py --label-frac, so "rule" is what the pipeline does with the same labels.
 """
 import argparse
 import glob
@@ -24,7 +26,7 @@ import os
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-from ebgad.labels import reveal_labels, use_labels
+from ebgad.labels import LABEL_MIN, reveal_labels, use_labels
 
 
 def node_features(name, y_dump):
@@ -41,7 +43,7 @@ def node_features(name, y_dump):
         return None
 
 
-def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled):
+def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled, members=False):
     z = np.load(os.path.join(results_dir, name + "_scores.npz"))
     with open(os.path.join(results_dir, name + ".json")) as fh:
         default = json.load(fh)["selected"]
@@ -60,7 +62,7 @@ def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled):
             test = evaluable.copy()
             test[labeled] = False
             out = use_labels(scores, default, labeled, y_lab, features=features, alpha=alpha, min_labeled=min_labeled,
-                             members=MEMBERS)
+                             members=members)
             cells["n_anomalies"].append(out.n_anomalies)
             cells["switch"].append(float(out.switched))
             cells["free"].append(auc(scores[default], test))
@@ -74,11 +76,7 @@ def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled):
     return rec
 
 
-MEMBERS = True
-
-
 def main():
-    global MEMBERS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("results_dir")
     ap.add_argument("datasets", nargs="*")
@@ -86,17 +84,18 @@ def main():
     ap.add_argument("--draws", type=int, default=20)
     ap.add_argument("--features", action="store_true", help="add the node features to the stacked model (loads the datasets)")
     ap.add_argument("--alpha", type=float, default=0.05)
-    ap.add_argument("--min-labeled", type=int, default=10)
+    ap.add_argument("--min-labeled", type=int, default=LABEL_MIN)
+    ap.add_argument("--members", action="store_true",
+                    help="also offer every bank member, read upward or downward, as an alternative")
     ap.add_argument("--out", default=None)
-    ap.add_argument("--no-members", action="store_true", help="candidates are the stacked models only")
     args = ap.parse_args()
-    MEMBERS = not args.no_members
     fracs = [float(v) for v in args.fracs.split(",")]
     names = args.datasets or sorted(os.path.basename(f)[:-len("_scores.npz")]
                                     for f in glob.glob(os.path.join(args.results_dir, "*_scores.npz")))
     results = {}
     for name in names:
-        rec = study(args.results_dir, name, fracs, args.draws, args.features, args.alpha, args.min_labeled)
+        rec = study(args.results_dir, name, fracs, args.draws, args.features, args.alpha, args.min_labeled,
+                    args.members)
         results[name] = rec
         print("%-19s n=%-7d anomalies %4.1f%%  bank %d  label-free selection: %s%s" % (
             name, rec["n"], rec["anomaly_rate"], rec["bank"], rec["default"], "" if not args.features or rec["features"] else "  (no features)"))
