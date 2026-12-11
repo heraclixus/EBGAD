@@ -146,6 +146,10 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     fit = select_gamma(fits, use_jacobian=use_jac)
     prep = best_prep
     q = fit.q
+    if verbose and prep.degenerate:
+        print(f"  warning: all {prep.k_computed} computed modes are in the Laplacian nullspace (the graph has at least "
+              f"that many components); they are kept, but the model then only sees which component a node is in. "
+              f"Use --k full if the graph is small enough, or a graph with fewer components.", flush=True)
 
     horizon = None
     if args.fit_horizon:
@@ -251,6 +255,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     selected = resolve_selection(args.select, scores, excess_pick)
     res = {
         "dataset": name, "n": prep.n, "d": prep.d, "k": prep.k,
+        "modes_computed": prep.k_computed, "null_modes": prep.n_null, "degenerate": prep.degenerate,
         "gamma": fit.gamma, "rho": fit.rho, "kappa": fit.kappa, "ml": fit.ml, "ml_jac": fit.ml_jac,
         "gammas": [float(g) for g in gammas], "jacobian": use_jac,
         "gamma_profile": [f.as_dict() for f in fits],

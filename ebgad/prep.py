@@ -392,6 +392,16 @@ class Prepared:
     L_sparse: torch.Tensor
     L_diag: np.ndarray        # (n,) diagonal of the sparse Laplacian
     edge_index: torch.Tensor
+    k_computed: int = 0       # eigenpairs computed, before the nullspace is left out
+    n_null: int = 0           # how many of them span the Laplacian nullspace
+
+    @property
+    def degenerate(self) -> bool:
+        """Every computed mode is nullspace: a truncated spectrum of a graph with at least that many components.
+
+        The modes are then kept (there is nothing else), but they only say which component a node is in.
+        """
+        return self.k_computed > 0 and self.n_null >= self.k_computed
 
 
 def prepare(
@@ -471,6 +481,7 @@ def prepare(
         x=x_np, m=m_np, delta=delta, lam=lam_mod, V=V_mod, Xi=Xi, M_hat=M_hat, S=S,
         lev=lev, delta_perp_sq=delta_perp_sq,
         L_sparse=spec.L_sparse, L_diag=L_diag, edge_index=edge_index,
+        k_computed=int(spec.V.shape[1]), n_null=int(spec.n_null),
     )
 
 

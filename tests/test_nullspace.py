@@ -103,3 +103,16 @@ def test_a_truncated_basis_inside_the_nullspace_is_kept_whole():
     ei, x, n, n_comp = many_components()
     spec = compute_spectrum(x, ei, n, k=20)
     assert spec.n_null == 20 and modeled_mask(spec, "drop_nullspace").all()
+
+
+def test_the_run_reports_its_modes_and_flags_the_degenerate_case(tmp_path, pipeline):
+    ei, x, n, n_comp = many_components()
+    y = (np.arange(n) % 17 == 0).astype(np.int64)
+    path = tmp_path / "parts.npz"
+    np.savez(path, x=x.numpy(), edge_index=ei.numpy(), y=y)
+    res, _, text = pipeline(str(path), sub="full")
+    assert (res["modes_computed"], res["null_modes"], res["k"]) == (n, n_comp, n - n_comp)
+    assert not res["degenerate"] and "warning" not in text
+    res, _, text = pipeline(str(path), ["--k", "20"], sub="truncated")
+    assert (res["modes_computed"], res["null_modes"], res["k"]) == (20, 20, 20)
+    assert res["degenerate"] and "computed modes are in the Laplacian nullspace" in text
