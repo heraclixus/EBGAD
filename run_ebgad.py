@@ -124,6 +124,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     edge_weight, weight_reduce, weight_label = resolve_edge_weights(data, args.edge_weights, args.weight_reduce)
     if verbose and edge_weight is not None:
         print(f"  weighted graph: {weight_label} weights, pairs combined by {weight_reduce}", flush=True)
+    elif verbose and weight_label == "count-uniform":
+        print("  count weights are the same on every pair: the unweighted graph is used", flush=True)
     fits = []
     best_prep, best_key = None, -np.inf
     for g in gammas:

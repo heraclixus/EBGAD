@@ -32,6 +32,7 @@ from bridge.graph_ops import (
     GraphEigenTruncated,
     compute_laplacian,
     compute_sparse_laplacian,
+    symmetric_edge_weights,
 )
 from soc.soc_bridge import (
     affinity_to_weights,
@@ -55,14 +56,23 @@ def resolve_edge_weights(data, mode: str = "auto", reduce: str = "max"):
 
     auto   the weights stored with the graph (``data.edge_weight``), if any; otherwise unweighted
     none   unweighted: every linked pair weighs 1, whatever the graph stores
-    count  every stored entry of a pair counts 1, so a reciprocated or repeated edge weighs more
+    count  the weight of a pair is the number of its stored entries, so a reciprocated or repeated edge weighs
+           more. A self-loop is its own reverse and counts twice, so the weights are W = A + A^T for a stored
+           matrix A. If every pair then has the same count (any graph stored as a symmetric matrix), the
+           weights carry nothing and the unweighted graph is used.
 
-    ``label`` is "none", "data" or "count": what was used.
+    ``label`` says what was used: "none", "data", "count", or "count-uniform" for the last case.
     """
     if mode not in EDGE_WEIGHT_MODES:
         raise ValueError(f"edge-weight mode must be one of {EDGE_WEIGHT_MODES}, got {mode!r}")
     if mode == "count":
-        return torch.ones(data.edge_index.shape[1], dtype=torch.float64), "add", "count"
+        ei = data.edge_index
+        w = torch.ones(ei.shape[1], dtype=torch.float64)
+        w[ei[0] == ei[1]] = 2.0
+        _, pair_weights = symmetric_edge_weights(ei, int(data.x.shape[0]), w, "add")
+        if pair_weights.numel() == 0 or bool((pair_weights == pair_weights[0]).all()):
+            return None, reduce, "count-uniform"
+        return w, "add", "count"
     stored = getattr(data, "edge_weight", None)
     if mode == "none" or stored is None:
         return None, reduce, "none"

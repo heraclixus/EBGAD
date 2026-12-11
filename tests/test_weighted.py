@@ -189,6 +189,37 @@ def test_zero_weight_equals_removed_edge(tmp_path, pipeline):
     assert_same_scores(with_zero, removed)
 
 
+def test_count_weights_are_the_symmetrized_matrix():
+    """W = A + A^T: a self-loop is its own reverse, so it counts twice like a pair stored both ways."""
+    from types import SimpleNamespace
+    from ebgad.prep import resolve_edge_weights
+    ei = torch.tensor([[0, 1, 1, 2, 2], [1, 0, 2, 2, 3]])      # 0<->1, 1->2, a loop on 2, 2->3
+    data = SimpleNamespace(edge_index=ei, x=torch.zeros(4, 1))
+    w, reduce, label = resolve_edge_weights(data, "count")
+    assert (label, reduce) == ("count", "add")
+    A = torch.zeros(4, 4, dtype=torch.float64)
+    A[ei[0], ei[1]] = 1.0
+    es, ws = symmetric_edge_weights(ei, 4, w, reduce)
+    W = torch.zeros(4, 4, dtype=torch.float64)
+    W[es[0], es[1]] = ws.double()
+    assert torch.equal(W, A + A.T)
+
+
+def test_count_on_a_symmetric_graph_is_the_unweighted_run(tmp_path, pipeline):
+    """Stored both ways, with self-loops: every pair has the same count, so nothing may change."""
+    x, ei, y = fixture_arrays()
+    loops = np.arange(0, x.shape[0], 3)
+    looped = np.concatenate([ei, np.stack([loops, loops])], axis=1)
+    path = write_graph(tmp_path / "looped.npz", x, looped, y)
+    res, counted, text = pipeline(path, ["--edge-weights", "count"], sub="count")
+    assert res["edge_weights"] == "count-uniform" and res["weight_reduce"] is None
+    assert "unweighted graph is used" in text
+    res0, plain, _ = pipeline(path, sub="plain")
+    assert res0["k"] == res["k"]
+    for name in plain:
+        np.testing.assert_array_equal(counted[name], plain[name])
+
+
 def test_count_mode_equals_explicit_counts(tmp_path, pipeline):
     x, ei, y = fixture_arrays()
     rng = np.random.default_rng(8)
