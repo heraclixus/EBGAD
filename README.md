@@ -14,6 +14,8 @@ to reach its observed features. No neural network is trained, and labels are use
 | Path | Content |
 |---|---|
 | `ebgad/` | The EB-GAD package: spectrum and template (`prep`), empirical-Bayes fit (`fit`), transport score bank (`scores`), exact per-node null distributions (`nulls`), label-free selection (`select`, `twogroups`), hierarchical scale prior and marginal surprise (`hier`, `surprise`). |
+| `docs/selection.md` | Which score a run reports when there are no labels, and what each choice gives on the benchmarks. |
+| `docs/benchmarks/` | Result files of the benchmark runs behind the tables in `docs/`: label-free, with edge weights, with a few labels. |
 | `run_ebgad.py` | Entry point of the package: load, preprocess, fit, score, select, report. |
 | `soc/`, `bridge/` | Core that the package builds on: the residual template, the affinity operators and the empirical-Bayes prior optimizer (`soc/`); graph operators, spectra and the PCA encoder (`bridge/`). The package names are historical. |
 | `baselines/` | Runners for the baselines. Third-party code is not redistributed, see `baselines/README.md`. |
@@ -21,7 +23,7 @@ to reach its observed features. No neural network is trained, and labels are use
 | `docs/weighted_graphs.md` | Graphs with edge weights: how to give them and what they change. |
 | `ebgad/labels.py`, `docs/partial_labels.md` | Using a few labels: the labels choose between the label-free score and a model fitted on them, and override only on strong evidence. |
 | `ebgad/experiments/` | Diagnostics, gates and runners for the package, indexed in its README. |
-| `tools/` | Dataset converters. |
+| `tools/` | Dataset converters, and `edge_stats.py`: what weight information a graph holds. |
 | `tests/` | Tests on small synthetic graphs, with the reference outputs they must reproduce. |
 | `data_utils.py`, `eval_utils.py` | Dataset loading and metrics. |
 | `DATA.md` | How to obtain the datasets. |
@@ -49,7 +51,7 @@ described in `DATA.md`.
 python run_ebgad.py --dataset disney --permute-check --null-check 30 --out results/ebgad
 ```
 
-`run_ebgad.py` prints the AUROC and AUPRC of every statistic of the bank, the label-free selection and the
+`run_ebgad.py` prints the AUROC and AUPRC of every statistic of the bank, the selected score and the
 selection-free scan, and writes `<out>/<dataset>.json` and `<out>/<dataset>_scores.npz` (every reported score per
 node). `--permute-check` reruns the pipeline on a randomly relabeled copy of the graph and reports the rank
 agreement of every score, which must not depend on the node order. `--null-check B` compares the closed-form null
@@ -57,6 +59,10 @@ distributions with `B` Monte Carlo draws from the fitted model. `python run_ebga
 (template family, bandwidth and precision grids, PCA, spectrum truncation, large-graph options). On a graph of ten
 thousand nodes the first run computes the full spectrum and caches it under `cache/`; with both gates it takes
 several minutes.
+
+The selected score is `EQ`, the mean percentile rank of the equilibrium energy `J*` and the equilibrium ratio
+`R`; `--select NAME` reports another score of the run. `docs/selection.md` explains the choice and shows what it
+gives on the benchmark graphs.
 
 The defaults of `run_ebgad.py` are those of the package, not the per-dataset configurations of the paper: the
 numbers of the paper come from the scripts at the `neurips2026` tag.
@@ -99,10 +105,13 @@ unchanged. Weights come with the graph (an `edge_weight` array in a graph file) 
 ```bash
 python run_ebgad.py --dataset my_graph.npz                    # uses edge_weight if the file has it
 python run_ebgad.py --dataset weibo --edge-weights count      # reciprocated or repeated edges weigh more
+python run_ebgad.py --dataset weibo --graph affinity          # weigh every edge by the similarity of its two nodes
+python tools/edge_stats.py weibo                              # what weight information the stored graph holds
 ```
 
 `--edge-weights none` ignores stored weights and `--weight-reduce max|add|mean` says how the two directions of a
-pair combine. `docs/weighted_graphs.md` has the rules and what to expect.
+pair combine. `docs/weighted_graphs.md` has the rules, the edge structure of every benchmark graph (none stores
+numeric weights) and the results with derived weights on all of them.
 
 ## A few labels
 
@@ -116,7 +125,8 @@ python run_ebgad.py --dataset my_graph.npz --label-frac 1           # use every 
 ```
 
 `--label-features` also offers a model on the scores and the node features. The final score is written as
-`LABELS` beside the label-free scores. `docs/partial_labels.md` has the rule and the measurements.
+`LABELS` beside the label-free scores. `docs/partial_labels.md` has the rule and the measurements on every
+benchmark graph, from 0.5% to 20% of the nodes labeled.
 
 ## Tests
 
@@ -126,7 +136,8 @@ pytest
 ```
 
 The tests run the pipeline on the two synthetic graphs of `tests/fixtures` and compare every score with the
-reference outputs stored beside them, so a change that moves a number is noticed. They take about a minute.
+reference outputs stored beside them, so a change that moves a number is noticed. They also cover the weighted
+operators, the count of the Laplacian nullspace, the selection and the use of labels. They take a minute or two.
 
 ## Baselines
 

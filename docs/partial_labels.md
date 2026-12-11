@@ -48,50 +48,96 @@ the choice and its reason, the candidates with their bounds, and the unguarded r
 
 ## Measurements
 
-AUROC (%) on the nodes that were not labeled, mean of 20 random draws of the labeled nodes. The labeled share is
-drawn at random, so at 1% a graph with 4% anomalies has about four labeled anomalies per 10,000 nodes.
+AUROC (%) on the nodes that were not labeled, mean of 20 random draws of the labeled nodes. The
+labeled share is drawn at random among the nodes that have a label, so at 1% a graph with 4% anomalies has about
+four labeled anomalies per 10,000 nodes.
 
-### The package's own bank
+### On the benchmarks
 
-Label-free runs with the default options (`--pca 64` for feature matrices wider than 100), then
-`ebgad/experiments/label_fraction.py` on the score dumps:
+The label-free runs of `docs/selection.md` (one command for every dataset, selected score `EQ`), then
+`ebgad/experiments/label_fraction.py` on their score dumps. The rule, at each share of labeled nodes:
 
 | Dataset | Label-free | 0.5% | 1% | 2% | 5% | 10% | 20% |
 |---|---|---|---|---|---|---|---|
-| Weibo | 69.0 | 68.9 | 68.9 | 68.9 | 85.5 | 94.5 | 94.5 |
-| Reddit | 44.2 | 44.3 | 44.3 | 44.3 | 44.2 | 44.0 | 45.4 |
-| Amazon | 43.6 | 43.5 | 43.5 | 51.8 | 64.7 | 73.3 | 75.6 |
-| YelpChi | 37.0 | 37.0 | 46.6 | 65.3 | 73.2 | 73.3 | 73.5 |
-| BlogCatalog | 44.6 | 44.6 | 44.7 | 44.6 | 45.8 | 47.5 | 54.1 |
-| Facebook | 21.2 | 21.2 | 21.2 | 21.2 | 21.2 | 21.5 | 21.3 |
-| ACM | 68.4 | 68.4 | 68.4 | 68.4 | 70.9 | 84.6 | 87.1 |
-| Tolokers | 49.0 | 49.1 | 49.1 | 49.1 | 55.9 | 66.1 | 67.2 |
-| Questions | 58.8 | 58.7 | 58.8 | 58.7 | 58.8 | 61.3 | 66.8 |
+| Weibo | 80.3 | 80.3 | 80.9 | 83.8 | 94.0 | 94.7 | 94.8 |
+| Reddit | 44.9 | 44.9 | 45.1 | 46.2 | 47.2 | 48.5 | 50.4 |
+| Amazon | 69.6 | 69.6 | 69.6 | 69.6 | 69.8 | 71.9 | 74.5 |
+| YelpChi | 46.2 | 54.1 | 63.3 | 73.2 | 75.7 | 76.0 | 76.2 |
+| BlogCatalog | 57.8 | 57.8 | 57.8 | 57.9 | 58.0 | 58.8 | 62.1 |
+| Facebook | 80.9 | 80.9 | 80.8 | 80.8 | 80.7 | 80.4 | 80.1 |
+| ACM | 71.9 | 71.9 | 71.9 | 72.7 | 82.1 | 85.7 | 87.2 |
+| Tolokers | 46.0 | 46.0 | 46.4 | 52.6 | 63.9 | 66.2 | 67.4 |
+| Questions | 53.8 | 53.9 | 54.5 | 54.7 | 58.8 | 64.3 | 65.4 |
+| T-Finance | 83.3 | 83.6 | 83.4 | 84.1 | 85.4 | 87.9 | 88.2 |
+| Elliptic | 67.3 | 85.3 | 87.0 | 87.4 | 87.6 | 87.8 | 87.9 |
+| Elliptic++ | 66.5 | 86.0 | 87.6 | 88.0 | 88.2 | 88.2 | 88.3 |
 
-Gain over the label-free selection, mean over the nine datasets, with the worst dataset in brackets:
+DGraph (3.7 million nodes), the thirteenth benchmark of the paper, is not in this table: its runs had not
+finished when the table was written.
+
+On average over the draws the rule is never below the label-free score, on any graph at any share, and what it
+adds grows with the labels. It acts as soon as the labeled anomalies can carry a test: at 0.5%, where the share
+already holds five or more labeled anomalies, YelpChi gains 7.9 points, Elliptic gains 18.0 points, Elliptic++ gains 19.5 points.
+Facebook never reaches five labeled anomalies (it has 25 in all) and keeps its label-free score throughout; its row
+drifts only because the held-out nodes change with the share.
+
+After 20% of the labels the gain is still under five points on Amazon, BlogCatalog, T-Finance: the scores of
+the bank hold little that the label-free selection misses there, so labels can re-rank them but not add signal
+the scores lack (the node features can, see below).
+
+Gain over the label-free selection, mean over the twelve datasets, with the worst dataset in brackets:
 
 | Reading | 0.5% | 1% | 2% | 5% | 10% | 20% |
 |---|---|---|---|---|---|---|
-| the rule | +0.0 [0.0] | +1.1 [0.0] | +4.1 [0.0] | +9.4 [0.0] | +14.5 [0.0] | +16.8 [0.0] |
-| the rule with `--label-features` | +0.0 [0.0] | +1.7 [0.0] | +8.2 [0.0] | +15.3 [0.0] | +19.3 [0.0] | +22.2 [0.0] |
-| `--label-alpha 0.5 --label-min 2` | +1.3 [0.0] | +3.5 [-0.5] | +6.0 [0.0] | +12.9 [0.0] | +17.4 [+1.9] | +21.5 [+4.6] |
-| stack, no test | +10.5 [+1.4] | +14.5 [+3.3] | +17.6 [+4.8] | +21.7 [+6.7] | +24.8 [+7.5] | +26.1 [+8.1] |
-| stack+features, no test | +10.1 [-20.0] | +12.2 [-19.2] | +13.3 [-17.4] | +17.4 [-11.7] | +22.0 [-3.0] | +25.0 [+5.6] |
+| the rule | +3.8 [+0.0] | +5.0 [+0.0] | +6.9 [+0.0] | +10.3 [+0.0] | +11.9 [+0.0] | +12.9 [+0.0] |
+| the rule with `--label-features` | +4.1 [+0.0] | +7.2 [+0.0] | +10.8 [+0.0] | +14.9 [+0.0] | +17.1 [+0.0] | +18.7 [+0.0] |
+| the rule with a lower bar (`--label-alpha 0.5 --label-min 2`) | +6.3 [-1.2] | +7.7 [-0.4] | +9.9 [-0.4] | +11.8 [+0.3] | +12.8 [+1.2] | +13.8 [+2.3] |
+| best member on the labeled nodes, no test | +5.2 [-9.9] | +6.9 [-6.0] | +7.7 [-4.1] | +8.6 [-2.0] | +9.2 [-1.7] | +9.6 [-1.1] |
+| stack, no test | +6.4 [-7.5] | +8.4 [-2.7] | +10.4 [-0.5] | +12.1 [-0.2] | +13.1 [-0.4] | +14.0 [+2.9] |
+| stack+features, no test | +6.9 [-23.5] | +7.7 [-22.7] | +8.3 [-20.8] | +10.3 [-20.2] | +12.5 [-23.9] | +14.8 [-21.2] |
 
-The rule never loses, and its gain grows with the labels. It leaves a lot on the table at 0.5% to 2%: on this
-bank the label-free selection is weak (below 50 on six of the nine graphs, which means the selected score ranks
-the wrong way), so a model fitted on two or three labeled anomalies already beats it, but two or three anomalies are not
-evidence the test can act on. Facebook has 25 anomalies in all and never reaches five labeled ones.
+The first two rows have no negative entry: the test does what it is for. Without it the stacked model is a
+little better on average and worse on single graphs: it loses up to 7.5 points (Amazon at 0.5%), and the best member
+chosen on the labeled nodes up to 9.9 (Amazon at 0.5%). The model with the node features, used without the test,
+loses up to 23.9 points (Facebook at 10%) and is worse than the tested one on average from 2% of labels on.
+The lower bar sits in between: it gains +6.3 at 0.5% where the default gains +3.8, and its worst case is -1.2 points
+(Amazon at 0.5%).
 
-The node features help where they separate the anomalies by themselves: with `--label-features` Amazon reaches
-94.6 at 5% labels (64.7 without), YelpChi 78.3 (73.2) and Tolokers 73.4 (55.9). Used without the test they cost
-up to 20 points on other graphs, which the rule avoids.
+With `--label-features` the rule is also offered a model on the bank and the node features:
+
+| Dataset | Label-free | 0.5% | 1% | 2% | 5% | 10% | 20% |
+|---|---|---|---|---|---|---|---|
+| Weibo | 80.3 | 80.3 | 80.9 | 81.0 | 93.3 | 94.7 | 94.8 |
+| Reddit | 44.9 | 44.9 | 45.1 | 45.8 | 49.2 | 52.0 | 59.1 |
+| Amazon | 69.6 | 70.7 | 75.9 | 89.0 | 93.3 | 95.6 | 96.4 |
+| YelpChi | 46.2 | 52.1 | 64.6 | 73.6 | 78.5 | 82.3 | 83.4 |
+| BlogCatalog | 57.8 | 57.8 | 57.8 | 57.9 | 57.8 | 58.2 | 61.2 |
+| Facebook | 80.9 | 80.9 | 80.8 | 80.8 | 80.7 | 80.4 | 80.1 |
+| ACM | 71.9 | 71.9 | 71.9 | 71.9 | 80.7 | 85.7 | 87.2 |
+| Tolokers | 46.0 | 49.1 | 58.0 | 70.8 | 73.4 | 74.2 | 74.9 |
+| Questions | 53.8 | 53.9 | 54.2 | 54.8 | 59.2 | 66.1 | 70.3 |
+| T-Finance | 83.3 | 84.7 | 86.1 | 88.3 | 92.6 | 93.2 | 93.6 |
+| Elliptic | 67.3 | 85.1 | 89.6 | 92.0 | 94.1 | 95.1 | 95.7 |
+| Elliptic++ | 66.5 | 86.5 | 89.9 | 92.1 | 94.2 | 95.1 | 95.6 |
+
+The node features help where they separate the anomalies by themselves. At 5% labels:
+Amazon 93.3 (69.8 without), Tolokers 73.4 (63.9 without), T-Finance 92.6 (85.4 without), Elliptic 94.1 (87.6 without), Elliptic++ 94.2 (88.2 without).
+On the other graphs that column moves by less than three points, in either direction: with two models on offer
+the test corrects for two comparisons, so it can also act a little later (ACM 80.7 against 82.1).
+The mean gain rises from +10.3 to +14.9 at 5% and from +12.9 to +18.7 at 20%. Used without the test, the same model is the
+worst reading of the table (last row above).
 
 ```bash
-for d in weibo blogcatalog facebook acm questions; do python run_ebgad.py --dataset $d --pca 64 --out results/bank; done
-for d in reddit amazon yelpchi tolokers; do python run_ebgad.py --dataset $d --out results/bank; done
-PYTHONPATH=. python ebgad/experiments/label_fraction.py results/bank [--features] [--alpha 0.5 --min-labeled 2]
+for d in weibo reddit amazon yelpchi blogcatalog facebook acm tolokers questions t_finance elliptic elliptic_plus_plus; do
+  python run_ebgad.py --dataset $d --pca 64 --out results/label_free
+done
+PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --out rule.json
+PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --features --out features.json
+PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --alpha 0.5 --min-labeled 2 --out permissive.json
+PYTHONPATH=. python ebgad/experiments/label_table.py rule.json --features features.json --permissive permissive.json
 ```
+
+The outputs of these studies are in `docs/benchmarks/labels/`, and the last command rebuilds the tables from them.
 
 ### Where the label-free selection is already strong
 
@@ -104,17 +150,18 @@ The same rule on the score pools of the paper's runs (the camera-ready dumps of 
 | Facebook | 91.4 | 91.4 | 91.4 | 91.3 | 90.9 | 90.7 | 88.0 | 86.1 | 87.2 |
 | T-Finance | 84.8 | 84.9 | 85.4 | 89.8 | 92.6 | 85.7 | 88.7 | 90.7 | 92.6 |
 
-Here the test matters. Fitting on the labels without it loses up to 2.7 points on Weibo and 8.2 on Facebook
-(at 10% labels, two labeled anomalies), because the label-free score is already at the top of the pool. The
-rule keeps that score, and on T-Finance, where the labels do carry something new, it gains 5 points at 5%
-labels and 7.8 at 20%. These pools need the tag's score dumps and are not reproduced by the commands above.
+Here the test matters most. Fitting on the labels without it loses up to 2.7 points on Weibo and 8.2 on
+Facebook (at 10% labels, two labeled anomalies), because the label-free score is already at the top of the pool.
+The rule keeps that score, and on T-Finance, where the labels do carry something new, it gains 5 points at 5%
+labels and 7.8 at 20%. These pools need the tag's score dumps and are not reproduced by the commands above; the
+study output is `docs/benchmarks/labels/paper_pools.json`.
 
 ## Choosing the evidence bar
 
 The default (level 0.05, five labeled nodes per class) is for the case where you do not know how good the
 label-free score is: it replaces that score wrongly with a probability of about the level of the test at most. If you know the
 label-free selection is poor on your data, `--label-alpha 0.5 --label-min 2` switches as soon as the model looks
-better on the labeled nodes; the third row of the second table shows what that buys and costs.
+better on the labeled nodes; the "lower bar" row of the gain table shows what that buys and costs.
 
 ## Limits
 
@@ -124,8 +171,9 @@ better on the labeled nodes; the third row of the second table shows what that b
   `use_labels(..., members=True)` adds every member of the bank, read upward or downward, to the alternatives;
   a member keeps its null, at the price of a correction over many more candidates.
 - The labels are used after the fit. The prior itself is still fitted on all nodes.
-- Much of the gain above repairs the label-free selection of this package's bank, which often picks a score
-  that ranks the wrong way. That selection is the weakest part of the label-free pipeline.
+- What the labels repair is mostly the reading of the model, not the model: the gain is largest on the graphs
+  where neither equilibrium score ranks the anomalies well without labels (`docs/selection.md`), and small where
+  the label-free score is already good.
 
 ## Tests
 
