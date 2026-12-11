@@ -54,7 +54,8 @@ Direct links:
 - **DGraph-Fin**: `fraud_data/dgraph/dgraphfin.npz` (680 MB) from [DGraph](https://dgraph.xinye.com/dataset),
   free registration required. Class counts: 1,210,092 normal, 15,509 fraud, 2,474,949 background.
   `run_ebgad.py --labeled-subgraph` uses the subgraph of the 1.2 million labeled nodes; the default is the full
-  graph of 3.7 million nodes.
+  graph of 3.7 million nodes. The full graph is connected, while the labeled subgraph falls apart into 605,194
+  components (the largest has 557 nodes), so its lowest Laplacian modes are all nullspace: prefer the default.
 
 ## 5. Your own graph: an `.npz` file
 
