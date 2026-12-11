@@ -1,0 +1,318 @@
+{
+ "weibo": {
+  "n": 8405,
+  "bank": 225,
+  "free": 95.12454016736012,
+  "fracs": {
+   "0.005": {
+    "free": 95.127635784475,
+    "n_anomalies": 1.45,
+    "stack, min 5": 95.127635784475,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 92.39848769268909,
+    "select, no guard": 85.52469785232353,
+    "stack, min 3": 95.127635784475,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 95.127635784475,
+    "members, min 10 switch": 0.0
+   },
+   "0.01": {
+    "free": 95.12727882635173,
+    "n_anomalies": 3.35,
+    "stack, min 5": 95.12727882635173,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 92.80616738836542,
+    "select, no guard": 91.58452512086254,
+    "stack, min 3": 95.12727882635173,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 95.12727882635173,
+    "members, min 10 switch": 0.0
+   },
+   "0.02": {
+    "free": 95.14222664668122,
+    "n_anomalies": 7.05,
+    "stack, min 5": 95.14222664668122,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 93.22957332665696,
+    "select, no guard": 92.7222818657779,
+    "stack, min 3": 95.14222664668122,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 95.14222664668122,
+    "members, min 10 switch": 0.0
+   },
+   "0.05": {
+    "free": 95.16198859530893,
+    "n_anomalies": 17.8,
+    "stack, min 5": 95.08676661906574,
+    "stack, min 5 switch": 0.05,
+    "stack, no guard": 94.24514166420667,
+    "select, no guard": 94.48315728550935,
+    "stack, min 3": 95.08676661906574,
+    "stack, min 3 switch": 0.05,
+    "members, min 10": 95.16198859530893,
+    "members, min 10 switch": 0.0
+   },
+   "0.1": {
+    "free": 95.11201203289586,
+    "n_anomalies": 35.0,
+    "stack, min 5": 95.11201203289586,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 94.51802614162908,
+    "select, no guard": 94.84096036267394,
+    "stack, min 3": 95.11201203289586,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 95.11201203289586,
+    "members, min 10 switch": 0.0
+   },
+   "0.2": {
+    "free": 95.07285144675981,
+    "n_anomalies": 72.1,
+    "stack, min 5": 95.07285144675981,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 94.63096173658757,
+    "select, no guard": 94.98041632454245,
+    "stack, min 3": 95.07285144675981,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 95.07285144675981,
+    "members, min 10 switch": 0.0
+   }
+  }
+ },
+ "facebook": {
+  "n": 1081,
+  "bank": 225,
+  "free": 91.40151515151516,
+  "fracs": {
+   "0.005": {
+    "free": 91.39290457942732,
+    "n_anomalies": 0.1,
+    "stack, min 5": 91.39290457942732,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 90.65273669347893,
+    "select, no guard": 89.81553668433129,
+    "stack, min 3": 91.39290457942732,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 91.39290457942732,
+    "members, min 10 switch": 0.0
+   },
+   "0.01": {
+    "free": 91.39954730906396,
+    "n_anomalies": 0.3,
+    "stack, min 5": 91.39954730906396,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 88.02079481851521,
+    "select, no guard": 87.76715586805979,
+    "stack, min 3": 91.39954730906396,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 91.39954730906396,
+    "members, min 10 switch": 0.0
+   },
+   "0.02": {
+    "free": 91.34139111620144,
+    "n_anomalies": 0.45,
+    "stack, min 5": 91.34139111620144,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 88.03598493712968,
+    "select, no guard": 87.6242001152529,
+    "stack, min 3": 91.34139111620144,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 91.34139111620144,
+    "members, min 10 switch": 0.0
+   },
+   "0.05": {
+    "free": 91.25909933529974,
+    "n_anomalies": 0.8,
+    "stack, min 5": 91.25909933529974,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 86.06901853863232,
+    "select, no guard": 86.1310847921716,
+    "stack, min 3": 91.25909933529974,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 91.25909933529974,
+    "members, min 10 switch": 0.0
+   },
+   "0.1": {
+    "free": 91.08994910738376,
+    "n_anomalies": 2.1,
+    "stack, min 5": 91.08994910738376,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 82.9403588713828,
+    "select, no guard": 84.56701405912268,
+    "stack, min 3": 91.08994910738376,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 91.08994910738376,
+    "members, min 10 switch": 0.0
+   },
+   "0.2": {
+    "free": 90.87343951472651,
+    "n_anomalies": 4.35,
+    "stack, min 5": 90.87343951472651,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 87.24810312363778,
+    "select, no guard": 88.67666322909663,
+    "stack, min 3": 90.87343951472651,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 90.87343951472651,
+    "members, min 10 switch": 0.0
+   }
+  }
+ },
+ "t_finance": {
+  "n": 39357,
+  "bank": 235,
+  "free": 84.75175189206351,
+  "fracs": {
+   "0.005": {
+    "free": 84.75406732819891,
+    "n_anomalies": 8.35,
+    "stack, min 5": 84.9273564433602,
+    "stack, min 5 switch": 0.05,
+    "stack, no guard": 85.72117816119565,
+    "select, no guard": 82.67935974616756,
+    "stack, min 3": 84.9273564433602,
+    "stack, min 3 switch": 0.05,
+    "members, min 10": 84.75406732819891,
+    "members, min 10 switch": 0.0
+   },
+   "0.01": {
+    "free": 84.7500966978229,
+    "n_anomalies": 17.05,
+    "stack, min 5": 85.37629639179039,
+    "stack, min 5 switch": 0.15,
+    "stack, no guard": 88.65224546652794,
+    "select, no guard": 85.46531793864382,
+    "stack, min 3": 85.37629639179039,
+    "stack, min 3 switch": 0.15,
+    "members, min 10": 84.7500966978229,
+    "members, min 10 switch": 0.0
+   },
+   "0.02": {
+    "free": 84.73962718028127,
+    "n_anomalies": 33.45,
+    "stack, min 5": 87.25712621361511,
+    "stack, min 5 switch": 0.5,
+    "stack, no guard": 89.63388748878569,
+    "select, no guard": 86.11973532134213,
+    "stack, min 3": 87.25712621361511,
+    "stack, min 3 switch": 0.5,
+    "members, min 10": 84.73962718028127,
+    "members, min 10 switch": 0.0
+   },
+   "0.05": {
+    "free": 84.70914725187524,
+    "n_anomalies": 88.45,
+    "stack, min 5": 89.77410582591793,
+    "stack, min 5 switch": 0.85,
+    "stack, no guard": 90.72759342087795,
+    "select, no guard": 86.34547220244666,
+    "stack, min 3": 89.77410582591793,
+    "stack, min 3 switch": 0.85,
+    "members, min 10": 84.70914725187524,
+    "members, min 10 switch": 0.0
+   },
+   "0.1": {
+    "free": 84.72197277293992,
+    "n_anomalies": 181.25,
+    "stack, min 5": 91.70381551346178,
+    "stack, min 5 switch": 1.0,
+    "stack, no guard": 91.70381551346178,
+    "select, no guard": 86.53934853271171,
+    "stack, min 3": 91.70381551346178,
+    "stack, min 3 switch": 1.0,
+    "members, min 10": 90.3073109061623,
+    "members, min 10 switch": 0.8
+   },
+   "0.2": {
+    "free": 84.75280226801719,
+    "n_anomalies": 358.75,
+    "stack, min 5": 92.60528992331606,
+    "stack, min 5 switch": 1.0,
+    "stack, no guard": 92.60528992331606,
+    "select, no guard": 86.69269502000856,
+    "stack, min 3": 92.60528992331606,
+    "stack, min 3 switch": 1.0,
+    "members, min 10": 92.60528992331606,
+    "members, min 10 switch": 1.0
+   }
+  }
+ },
+ "yelpchi": {
+  "n": 23831,
+  "bank": 161,
+  "free": 70.72337370869725,
+  "fracs": {
+   "0.005": {
+    "free": 70.71828384442833,
+    "n_anomalies": 5.4,
+    "stack, min 5": 70.71828384442833,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 66.21961229383763,
+    "select, no guard": 66.33421943933453,
+    "stack, min 3": 70.71828384442833,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 70.71828384442833,
+    "members, min 10 switch": 0.0
+   },
+   "0.01": {
+    "free": 70.72829209981691,
+    "n_anomalies": 11.35,
+    "stack, min 5": 70.72829209981691,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 68.37944685181674,
+    "select, no guard": 68.76261793993538,
+    "stack, min 3": 70.72829209981691,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 70.72829209981691,
+    "members, min 10 switch": 0.0
+   },
+   "0.02": {
+    "free": 70.72290460459558,
+    "n_anomalies": 22.5,
+    "stack, min 5": 70.72290460459558,
+    "stack, min 5 switch": 0.0,
+    "stack, no guard": 69.07105148835203,
+    "select, no guard": 69.75320928143891,
+    "stack, min 3": 70.72290460459558,
+    "stack, min 3 switch": 0.0,
+    "members, min 10": 70.72290460459558,
+    "members, min 10 switch": 0.0
+   },
+   "0.05": {
+    "free": 70.72936506106794,
+    "n_anomalies": 58.4,
+    "stack, min 5": 70.61241449242232,
+    "stack, min 5 switch": 0.05,
+    "stack, no guard": 71.70351626089248,
+    "select, no guard": 71.86152404738354,
+    "stack, min 3": 70.61241449242232,
+    "stack, min 3 switch": 0.05,
+    "members, min 10": 70.72936506106794,
+    "members, min 10 switch": 0.0
+   },
+   "0.1": {
+    "free": 70.73401213174114,
+    "n_anomalies": 120.15,
+    "stack, min 5": 71.27458340548272,
+    "stack, min 5 switch": 0.3,
+    "stack, no guard": 72.9339442491075,
+    "select, no guard": 72.43144775483277,
+    "stack, min 3": 71.27458340548272,
+    "stack, min 3 switch": 0.3,
+    "members, min 10": 70.73401213174114,
+    "members, min 10 switch": 0.05
+   },
+   "0.2": {
+    "free": 70.74598337561716,
+    "n_anomalies": 240.6,
+    "stack, min 5": 73.04135076879156,
+    "stack, min 5 switch": 0.75,
+    "stack, no guard": 73.81800557489382,
+    "select, no guard": 72.9754341883285,
+    "stack, min 3": 73.04135076879156,
+    "stack, min 3 switch": 0.75,
+    "members, min 10": 71.08200634343149,
+    "members, min 10 switch": 0.2
+   }
+  }
+ }
+}
