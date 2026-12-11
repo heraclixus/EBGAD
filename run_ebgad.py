@@ -28,7 +28,7 @@ import torch
 from scipy.stats import spearmanr
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from data_utils import load_data
+from data_utils import dataset_name, load_data
 from scipy.stats import rankdata
 
 from ebgad.fit import PAPER_KAPPAS, fit_horizon, fit_prepared, select_gamma
@@ -56,8 +56,9 @@ def eval_mask(y: np.ndarray) -> np.ndarray:
 
 
 def metrics(y, score, mask):
+    """AUROC and AUPRC (percent) on the evaluable nodes; NaN when they do not hold both classes."""
     s = np.nan_to_num(np.asarray(score, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
-    if s[mask].max() <= s[mask].min():
+    if mask.sum() == 0 or len(np.unique(y[mask])) < 2 or s[mask].max() <= s[mask].min():
         return float("nan"), float("nan")
     return (float(roc_auc_score(y[mask], s[mask])) * 100.0,
             float(average_precision_score(y[mask], s[mask])) * 100.0)
@@ -259,9 +260,9 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     return res, scores, pvals, prep, q, fit
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset", required=True)
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dataset", required=True, help="dataset name, or a graph file path/to/graph.npz (see DATA.md)")
     ap.add_argument("--gammas", default="", help="comma list; default = paper's h/d_e grid")
     ap.add_argument("--kappas", default=",".join("%g" % k for k in PAPER_KAPPAS))
     ap.add_argument("--horizons", default=",".join("inf" if np.isinf(h) else "%g" % h for h in PAPER_HORIZONS))
@@ -298,12 +299,16 @@ def main():
     ap.add_argument("--permute-check", action="store_true")
     ap.add_argument("--cache-dir", default="cache/ebgad")
     ap.add_argument("--out", default="results/ebgad_v2")
-    args = ap.parse_args()
+    return ap
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
-    name = args.dataset
-    data = load_data(name)
+    name = dataset_name(args.dataset)
+    data = load_data(args.dataset)
     if args.labeled_subgraph:
         from data_utils import extract_labeled_subgraph
         n_full = data.num_nodes

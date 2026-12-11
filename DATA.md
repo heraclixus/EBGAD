@@ -56,7 +56,15 @@ Direct links:
   `run_ebgad.py --labeled-subgraph` uses the subgraph of the 1.2 million labeled nodes; the default is the full
   graph of 3.7 million nodes.
 
-## 5. Derived caches
+## 5. Your own graph: an `.npz` file
+
+`--dataset` also accepts a path ending in `.npz`, for example `python run_ebgad.py --dataset my_graph.npz`. The
+file holds `x` (n, d) and `edge_index` (2, E), and optionally `y` (n,) with 1 for an anomaly, 0 for a normal node
+and -1 for unknown, and `edge_weight` (E,) with one nonnegative weight per column of `edge_index`. Without `y`
+the scores are written and no metric is reported. `tests/fixtures/make_graph.py` writes small graphs in this
+format.
+
+## 6. Derived caches
 
 `run_ebgad.py` caches the eigendecompositions it computes under `cache/ebgad` (`--cache-dir`), so only the first
 run on a graph pays for them. The paper's scripts at the `neurips2026` tag precompute their own caches for the

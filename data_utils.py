@@ -15,6 +15,10 @@ Supports three dataset sources:
    - elliptic, elliptic_plus_plus: CSV files in ``fraud_data/<name>/``
    - dgraph: ``fraud_data/dgraph/dgraphfin.npz`` (x, y, edge_index, etc.)
 
+4. **A graph file** (``path/to/graph.npz``)
+   Arrays ``x`` (n, d) and ``edge_index`` (2, E); optional ``y`` (n,) with 1 = anomaly, 0 = normal and
+   -1 = unknown, and optional ``edge_weight`` (E,), one nonnegative weight per column of ``edge_index``.
+
 All datasets are returned as ``torch_geometric.data.Data`` with at minimum:
 ``data.x`` (node features), ``data.edge_index`` (COO edges), ``data.y`` (labels).
 """
@@ -437,6 +441,50 @@ def relabel_nodes(data, seed: int):
     return data
 
 
+def dataset_name(name: str) -> str:
+    """Name used for outputs and caches: the file stem for a graph file, the name itself otherwise."""
+    if name.lower().endswith(".npz"):
+        return os.path.splitext(os.path.basename(name))[0]
+    return name
+
+
+def load_npz_graph(path: str):
+    """Load a graph from an .npz file with ``x``, ``edge_index`` and optionally ``y`` and ``edge_weight``.
+
+    Without ``y`` every node is unknown (-1): scores are produced and no metric is reported.
+    """
+    import numpy as np
+    from torch_geometric.data import Data
+
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"Graph file not found: {path}")
+    z = np.load(path)
+    for key in ("x", "edge_index"):
+        if key not in z.files:
+            raise KeyError(f"{path} has no array {key!r} (found {sorted(z.files)})")
+    x = torch.from_numpy(np.asarray(z["x"])).float()
+    edge_index = np.asarray(z["edge_index"])
+    if edge_index.ndim != 2 or edge_index.shape[0] != 2:
+        raise ValueError(f"edge_index in {path} must have shape (2, E), got {edge_index.shape}")
+    n = x.shape[0]
+    if edge_index.size and (edge_index.min() < 0 or edge_index.max() >= n):
+        raise ValueError(f"edge_index in {path} refers to nodes outside 0..{n - 1}")
+    if "y" in z.files:
+        y = torch.from_numpy(np.asarray(z["y"]).reshape(-1)).long()
+        if y.shape[0] != n:
+            raise ValueError(f"y in {path} has {y.shape[0]} entries for {n} nodes")
+    else:
+        y = torch.full((n,), -1, dtype=torch.long)
+    data = Data(x=x, edge_index=torch.from_numpy(edge_index.astype("int64")), y=y)
+    data.num_nodes = n
+    if "edge_weight" in z.files:
+        w = np.asarray(z["edge_weight"], dtype="float64").reshape(-1)
+        if w.shape[0] != edge_index.shape[1]:
+            raise ValueError(f"edge_weight in {path} has {w.shape[0]} entries for {edge_index.shape[1]} edges")
+        data.edge_weight = torch.from_numpy(w)
+    return data
+
+
 def load_data(name: str):
     """Load a dataset by name; see ``_load_data``.
 
@@ -461,7 +509,10 @@ def _load_data(name: str):
         Fraud CSV: elliptic, elliptic_plus_plus (from fraud_data/)
         PyGOD datasets: disney, weibo, reddit, books, enron,
             inj_cora, inj_amazon, ...
+        Graph file: a path ending in .npz (see ``load_npz_graph``)
     """
+    if name.lower().endswith(".npz"):
+        return load_npz_graph(name)
     if name.lower() in _MAT_LOWER:
         return load_mat_data(name)
     if name.lower() in _FRAUD_LOWER:
