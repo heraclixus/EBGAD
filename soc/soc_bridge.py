@@ -34,10 +34,20 @@ from torch_geometric.utils import to_undirected, degree
 # Local affinity (one-class homophily)
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _undirected(edge_index, num_nodes, edge_weight=None, reduce="max"):
+    """Undirected edge list and its weights (None for an unweighted graph)."""
+    if edge_weight is None:
+        return to_undirected(edge_index, num_nodes=num_nodes), None
+    from bridge.graph_ops import symmetric_edge_weights
+    return symmetric_edge_weights(edge_index, num_nodes, edge_weight, reduce)
+
+
 def compute_local_affinity(
     x: torch.Tensor,
     edge_index: torch.Tensor,
     num_nodes: int,
+    edge_weight: Optional[torch.Tensor] = None,
+    reduce: str = "max",
 ) -> torch.Tensor:
     """Per-node local affinity: avg cosine similarity to neighbors.
 
@@ -49,20 +59,28 @@ def compute_local_affinity(
     x : (n, d) node features.
     edge_index : (2, E).
     num_nodes : n.
+    edge_weight, reduce : optional edge weights (see ``bridge.graph_ops.symmetric_edge_weights``); the
+        average over the neighbors is then weighted.
 
     Returns
     -------
     affinity : (n,)  in [-1, 1], higher = more normal.
     """
-    ei = to_undirected(edge_index, num_nodes=num_nodes)
+    ei, ew = _undirected(edge_index, num_nodes, edge_weight, reduce)
     src, dst = ei[0], ei[1]
-    deg = degree(src, num_nodes=num_nodes).float().clamp(min=1)
 
     x_norm = x / x.norm(dim=1, keepdim=True).clamp(min=1e-8)
     cos_sim = (x_norm[src] * x_norm[dst]).sum(dim=1)
 
     aff = torch.zeros(num_nodes, device=x.device, dtype=x.dtype)
-    aff.scatter_add_(0, src, cos_sim)
+    if ew is None:
+        deg = degree(src, num_nodes=num_nodes).float().clamp(min=1)
+        aff.scatter_add_(0, src, cos_sim)
+    else:
+        ew = ew.to(x.dtype)
+        deg = torch.zeros(num_nodes, device=x.device, dtype=x.dtype).scatter_add_(0, src, ew)
+        deg = torch.where(deg > 0, deg, torch.ones_like(deg))
+        aff.scatter_add_(0, src, ew * cos_sim)
     return aff / deg
 
 
@@ -124,6 +142,8 @@ def compute_affinity_refined_laplacian(
     x: torch.Tensor,
     num_nodes: int,
     variant: str = "sym",
+    edge_weight: Optional[torch.Tensor] = None,
+    reduce: str = "max",
 ) -> torch.Tensor:
     """Compute L̃: Laplacian of the affinity-refined graph.
 
@@ -145,19 +165,19 @@ def compute_affinity_refined_laplacian(
     -------
     L_tilde : (n, n) dense Laplacian of the affinity-refined graph.
     """
-    ei = to_undirected(edge_index, num_nodes=num_nodes)
+    ei, ew = _undirected(edge_index, num_nodes, edge_weight, reduce)
     src, dst = ei[0], ei[1]
 
     # Per-edge cosine similarity (clamped to [0, 1])
     edge_sim = compute_affinity_edge_weights(x, ei, num_nodes)
 
     # Per-node affinity weights via min-max normalization
-    node_aff = compute_local_affinity(x, edge_index, num_nodes)
+    node_aff = compute_local_affinity(x, edge_index, num_nodes, edge_weight, reduce)
     w = affinity_to_weights(node_aff)
 
-    # Ã_{ij} = A_{ij} * w_i * w_j * max(0, sim(z_i, z_j))
+    # Ã_{ij} = A_{ij} * w_i * w_j * max(0, sim(z_i, z_j)), with A_{ij} the edge weight (1 when unweighted)
     A_tilde = torch.zeros(num_nodes, num_nodes, device=x.device)
-    A_tilde[src, dst] = edge_sim * w[src] * w[dst]
+    A_tilde[src, dst] = edge_sim * w[src] * w[dst] if ew is None else edge_sim * w[src] * w[dst] * ew.to(edge_sim.dtype)
     deg = A_tilde.sum(dim=1)
 
     if variant == "comb":
@@ -174,6 +194,8 @@ def compute_affinity_refined_laplacian_sparse(
     x: torch.Tensor,
     num_nodes: int,
     variant: str = "sym",
+    edge_weight: Optional[torch.Tensor] = None,
+    reduce: str = "max",
 ) -> torch.Tensor:
     """Compute L̃ as a **sparse** Laplacian of the affinity-refined graph.
 
@@ -192,20 +214,20 @@ def compute_affinity_refined_laplacian_sparse(
     -------
     L_tilde : (n, n) sparse COO Laplacian.
     """
-    from torch_geometric.utils import to_undirected
-
-    ei = to_undirected(edge_index, num_nodes=num_nodes)
+    ei, ew = _undirected(edge_index, num_nodes, edge_weight, reduce)
     src, dst = ei[0], ei[1]
 
     # Per-edge cosine similarity (clamped to [0, 1])
     edge_sim = compute_affinity_edge_weights(x, ei, num_nodes)
 
     # Per-node affinity weights via min-max normalization
-    node_aff = compute_local_affinity(x, edge_index, num_nodes)
+    node_aff = compute_local_affinity(x, edge_index, num_nodes, edge_weight, reduce)
     w = affinity_to_weights(node_aff)
 
-    # Ã_{ij} = A_{ij} * w_i * w_j * max(0, sim(z_i, z_j))
+    # Ã_{ij} = A_{ij} * w_i * w_j * max(0, sim(z_i, z_j)), with A_{ij} the edge weight (1 when unweighted)
     edge_weights = edge_sim * w[src] * w[dst]
+    if ew is not None:
+        edge_weights = edge_weights * ew.to(edge_weights.dtype)
 
     # Degree: deg_i = sum_j Ã_{ij}
     deg = torch.zeros(num_nodes, device=x.device, dtype=edge_weights.dtype)

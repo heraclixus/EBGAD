@@ -29,10 +29,66 @@ from torch_geometric.utils import to_dense_adj, to_undirected
 # 1.  Laplacian construction
 # ═══════════════════════════════════════════════════════════════════════════
 
+WEIGHT_REDUCE = ("max", "add", "mean")
+
+
+def symmetric_edge_weights(
+    edge_index: torch.Tensor,
+    num_nodes: int,
+    edge_weight: torch.Tensor,
+    reduce: str = "max",
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Undirected weighted edge list of a graph given by a weighted, possibly directed edge list.
+
+    Every stored entry of a pair {i, j}, in either direction and including repeats, is combined by ``reduce``:
+
+    * ``"max"``  – the largest weight. Weights that are all 1 give the unweighted graph.
+    * ``"add"``  – the sum. Weights that are all 1 count the entries, so a reciprocated pair weighs 2.
+    * ``"mean"`` – the average.
+
+    Weights must be finite and nonnegative. Pairs whose combined weight is zero are dropped, which is the same
+    as removing the edge. A self-loop is one entry.
+
+    Returns
+    -------
+    edge_index_sym : (2, E') long tensor, both directions of every pair, sorted by row then column
+        (the order of ``torch_geometric.utils.to_undirected``).
+    weight_sym : (E',) float32 tensor.
+    """
+    if reduce not in WEIGHT_REDUCE:
+        raise ValueError(f"reduce must be one of {WEIGHT_REDUCE}, got {reduce!r}")
+    w = torch.as_tensor(edge_weight, dtype=torch.float64, device=edge_index.device).reshape(-1)
+    if w.shape[0] != edge_index.shape[1]:
+        raise ValueError(f"edge_weight has {w.shape[0]} entries for {edge_index.shape[1]} edges")
+    if not bool(torch.isfinite(w).all()) or bool((w < 0).any()):
+        raise ValueError("edge weights must be finite and nonnegative")
+    src, dst = edge_index[0].long(), edge_index[1].long()
+    lo, hi = torch.minimum(src, dst), torch.maximum(src, dst)
+    pair, inverse = torch.unique(lo * num_nodes + hi, return_inverse=True)
+    agg = torch.zeros(pair.shape[0], dtype=torch.float64, device=w.device)
+    if reduce == "max":
+        agg.scatter_reduce_(0, inverse, w, reduce="amax", include_self=False)
+    else:
+        agg.scatter_add_(0, inverse, w)
+        if reduce == "mean":
+            agg = agg / torch.bincount(inverse, minlength=pair.shape[0]).double()
+    keep = agg > 0
+    pair, agg = pair[keep], agg[keep]
+    lo, hi = pair // num_nodes, pair % num_nodes
+    off = lo != hi
+    row = torch.cat([lo, hi[off]])
+    col = torch.cat([hi, lo[off]])
+    val = torch.cat([agg, agg[off]])
+    order = torch.argsort(row * num_nodes + col)
+    return torch.stack([row[order], col[order]]), val[order].float()
+
+
 def compute_laplacian(
     edge_index: torch.Tensor,
     num_nodes: int,
     variant: str = "sym",
+    edge_weight: Optional[torch.Tensor] = None,
+    reduce: str = "max",
 ) -> torch.Tensor:
     """Compute a dense graph Laplacian from a PyG ``edge_index``.
 
@@ -46,14 +102,23 @@ def compute_laplacian(
         * ``"comb"``  – combinatorial  L = D − A
         * ``"sym"``   – symmetric normalised  L = I − D^{-1/2} A D^{-1/2}
         * ``"rw"``    – random-walk  L = I − D^{-1} A
+    edge_weight : (E,) tensor, optional
+        One nonnegative weight per column of ``edge_index``. A is then the weighted adjacency of
+        :func:`symmetric_edge_weights` and D its weighted degrees. Without it every linked pair weighs 1.
+    reduce : how the entries of a pair are combined when ``edge_weight`` is given.
 
     Returns
     -------
     L : (n, n) float tensor
     """
-    # Symmetrise directed graphs so the Laplacian is always valid PSD
-    edge_index_sym = to_undirected(edge_index, num_nodes=num_nodes)
-    A = to_dense_adj(edge_index_sym, max_num_nodes=num_nodes)[0]
+    if edge_weight is None:
+        # Symmetrise directed graphs so the Laplacian is always valid PSD
+        edge_index_sym = to_undirected(edge_index, num_nodes=num_nodes)
+        A = to_dense_adj(edge_index_sym, max_num_nodes=num_nodes)[0]
+    else:
+        ei, w = symmetric_edge_weights(edge_index, num_nodes, edge_weight, reduce)
+        A = torch.zeros(num_nodes, num_nodes, dtype=w.dtype, device=w.device)
+        A[ei[0], ei[1]] = w
     deg = A.sum(dim=1)
 
     if variant == "comb":
@@ -468,6 +533,8 @@ def compute_sparse_laplacian(
     edge_index: torch.Tensor,
     num_nodes: int,
     variant: str = "sym",
+    edge_weight: Optional[torch.Tensor] = None,
+    reduce: str = "max",
 ) -> torch.Tensor:
     """Compute a **sparse** graph Laplacian from a PyG ``edge_index``.
 
@@ -480,6 +547,7 @@ def compute_sparse_laplacian(
     edge_index : (2, E) long tensor.
     num_nodes : n.
     variant : ``"comb"`` or ``"sym"``.
+    edge_weight, reduce : optional edge weights, as in :func:`compute_laplacian`.
 
     Returns
     -------
@@ -487,13 +555,19 @@ def compute_sparse_laplacian(
     """
     from torch_geometric.utils import degree
 
-    ei = to_undirected(edge_index, num_nodes=num_nodes)
-    src, dst = ei[0], ei[1]
-    deg = degree(src, num_nodes=num_nodes).float()
+    if edge_weight is None:
+        ei = to_undirected(edge_index, num_nodes=num_nodes)
+        src, dst = ei[0], ei[1]
+        w = None
+        deg = degree(src, num_nodes=num_nodes).float()
+    else:
+        ei, w = symmetric_edge_weights(edge_index, num_nodes, edge_weight, reduce)
+        src, dst = ei[0], ei[1]
+        deg = torch.zeros(num_nodes, device=ei.device, dtype=torch.float).scatter_add_(0, src, w)
 
     if variant == "comb":
-        # Off-diagonal: -1 for each edge
-        vals_off = -torch.ones(src.shape[0], device=ei.device, dtype=torch.float)
+        # Off-diagonal: -1 (or minus the weight) for each edge
+        vals_off = -torch.ones(src.shape[0], device=ei.device, dtype=torch.float) if w is None else -w
         # Diagonal: degree
         diag_idx = torch.arange(num_nodes, device=ei.device)
         indices = torch.cat([
@@ -509,7 +583,10 @@ def compute_sparse_laplacian(
         # Off-diagonal entries: -1/sqrt(d_i * d_j) for each edge (i,j)
         d_inv_sqrt = torch.where(deg > 0, deg.pow(-0.5),
                                   torch.zeros_like(deg))
-        vals_off = -(d_inv_sqrt[src] * d_inv_sqrt[dst])
+        if w is None:
+            vals_off = -(d_inv_sqrt[src] * d_inv_sqrt[dst])
+        else:
+            vals_off = -(w * d_inv_sqrt[src] * d_inv_sqrt[dst])
         # Diagonal: 1 (for nodes with degree > 0)
         diag_idx = torch.arange(num_nodes, device=ei.device)
         diag_vals = torch.where(deg > 0, torch.ones_like(deg),
@@ -596,6 +673,8 @@ class GraphEigenTruncated:
         k: int = 200,
         variant: str = "sym",
         seed: int = 0,
+        edge_weight: Optional[torch.Tensor] = None,
+        reduce: str = "max",
     ):
         k = min(k, num_nodes)
         self.n = num_nodes
@@ -603,14 +682,14 @@ class GraphEigenTruncated:
 
         # Use dense eigh for small graphs, LOBPCG for large ones
         if num_nodes <= 2 * k:
-            L = compute_laplacian(edge_index, num_nodes, variant=variant)
+            L = compute_laplacian(edge_index, num_nodes, variant=variant, edge_weight=edge_weight, reduce=reduce)
             lam_all, V_all = eigh_float64(L)
             self.lam_L = lam_all[:k]
             self.V = V_all[:, :k]
             self.L = L
         else:
-            L_sparse = compute_sparse_laplacian(edge_index, num_nodes,
-                                                 variant=variant)
+            L_sparse = compute_sparse_laplacian(edge_index, num_nodes, variant=variant,
+                                                 edge_weight=edge_weight, reduce=reduce)
             self.L = L_sparse
             # Seeded initial block: see from_sparse_laplacian.
             gen = torch.Generator(device=edge_index.device).manual_seed(int(seed))
