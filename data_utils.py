@@ -124,6 +124,10 @@ def load_mat_data(name: str):
 
     data = Data(x=x, edge_index=edge_index, y=y)
     data.num_nodes = x.shape[0]
+    # A weighted adjacency keeps its values (run_ebgad.py --edge-weights auto uses them); the benchmark files
+    # are binary and stay unweighted.
+    if adj.nnz and not np.all(adj.data == 1):
+        data.edge_weight = torch.from_numpy(np.asarray(adj.data, dtype=np.float64))
 
     # Store sub-type labels if available
     if "str_anomaly_label" in data_dict:
@@ -304,6 +308,8 @@ def extract_labeled_subgraph(data):
         y=data.y[labeled_idx],
     )
     sub_data.num_nodes = n_sub
+    if getattr(data, "edge_weight", None) is not None:
+        sub_data.edge_weight = data.edge_weight[keep]
     return sub_data, labeled_mask
 
 
@@ -436,6 +442,8 @@ def relabel_nodes(data, seed: int):
         value = data[key]
         if key == "edge_index":
             data[key] = inv[value]
+        elif key.startswith("edge_"):
+            continue    # one entry per edge, in the order of edge_index, which is kept
         elif torch.is_tensor(value) and value.dim() >= 1 and value.shape[0] == n:
             data[key] = value[perm]
     return data

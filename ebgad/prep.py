@@ -7,6 +7,10 @@ numpy float64 after the eigendecomposition and caches eigenpairs on disk.
 Order of operations (as in the code that produced the paper's tables):
     raw x -> [PCA on raw x] -> z-score -> spectrum -> template -> residual
 The appendix states PCA after z-scoring; ``pca_order="paper"`` gives that.
+
+Edge weights. With ``edge_weight`` the Laplacian is that of the weighted graph, L = I - D^-1/2 W D^-1/2 with
+weighted degrees, and everything downstream (template, fit, scores, nulls) is unchanged: they only see the
+eigenpairs. ``resolve_edge_weights`` turns the ``--edge-weights`` choice of the entry points into the weights.
 """
 from __future__ import annotations
 
@@ -37,6 +41,36 @@ LARGE_N = 20_000          # >= this: truncated LOBPCG spectrum (as in _setup)
 AFFINITY_DENSE_N = 8_000  # affinity-refined Laplacian: dense eigh below this
 BLOCK_MAX_SIZE = 5_000    # block-diagonal exact spectrum when every component is at most this large
 FULL_BLOCK_MAX_N = 30_000 # ... and the dense n x n basis fits in memory (n^2 * 8 bytes)
+
+
+EDGE_WEIGHT_MODES = ("auto", "none", "count")
+
+
+def resolve_edge_weights(data, mode: str = "auto", reduce: str = "max"):
+    """Edge weights of a run: ``(edge_weight or None, reduce, label)``.
+
+    auto   the weights stored with the graph (``data.edge_weight``), if any; otherwise unweighted
+    none   unweighted: every linked pair weighs 1, whatever the graph stores
+    count  every stored entry of a pair counts 1, so a reciprocated or repeated edge weighs more
+
+    ``label`` is "none", "data" or "count": what was used.
+    """
+    if mode not in EDGE_WEIGHT_MODES:
+        raise ValueError(f"edge-weight mode must be one of {EDGE_WEIGHT_MODES}, got {mode!r}")
+    if mode == "count":
+        return torch.ones(data.edge_index.shape[1], dtype=torch.float64), "add", "count"
+    stored = getattr(data, "edge_weight", None)
+    if mode == "none" or stored is None:
+        return None, reduce, "none"
+    return stored, reduce, "data"
+
+
+def weight_tag(edge_weight, reduce: str) -> str:
+    """Short digest of the weights, so that cached spectra of different weightings never mix."""
+    if edge_weight is None:
+        return ""
+    w = np.ascontiguousarray(torch.as_tensor(edge_weight).detach().cpu().numpy().astype(np.float64))
+    return "_w" + hashlib.md5(w.tobytes() + reduce.encode()).hexdigest()[:8]
 
 
 def largest_component(L_sparse: torch.Tensor, n: int) -> int:
@@ -148,6 +182,8 @@ def compute_spectrum(
     cache_dir: Optional[str] = None,
     cache_tag: str = "",
     force_full: bool = False,
+    edge_weight: Optional[torch.Tensor] = None,
+    weight_reduce: str = "max",
 ) -> Spectrum:
     """Eigenpairs of the selected operator's symmetric-normalized Laplacian.
 
@@ -156,11 +192,14 @@ def compute_spectrum(
     Full dense eigh below LARGE_N nodes, seeded LOBPCG above, unless
     ``force_full`` (then dense, via the block-diagonal route when the graph
     is a union of small components; n^2 * 8 bytes of memory).
+    With ``edge_weight`` both operators are those of the weighted graph.
     """
+    ew = dict(edge_weight=edge_weight, reduce=weight_reduce)
+    cache_tag = cache_tag + weight_tag(edge_weight, weight_reduce)
     if graph == "original":
-        L_sparse = compute_sparse_laplacian(edge_index, n, variant="sym")
+        L_sparse = compute_sparse_laplacian(edge_index, n, variant="sym", **ew)
     elif graph == "affinity":
-        L_sparse = compute_affinity_refined_laplacian_sparse(edge_index, x, n, variant="sym")
+        L_sparse = compute_affinity_refined_laplacian_sparse(edge_index, x, n, variant="sym", **ew)
     else:
         raise ValueError(f"unknown graph operator {graph!r}")
 
@@ -192,15 +231,15 @@ def compute_spectrum(
             if bd is not None:
                 lam, V = (torch.from_numpy(bd[0]), torch.from_numpy(bd[1]))
             else:
-                L_dense = compute_laplacian(edge_index, n, variant="sym").double()
+                L_dense = compute_laplacian(edge_index, n, variant="sym", **ew).double()
                 lam, V = torch.linalg.eigh(L_dense)
                 del L_dense
         else:
-            ge = GraphEigenTruncated(edge_index, n, k=k_eff, variant="sym", seed=seed)
+            ge = GraphEigenTruncated(edge_index, n, k=k_eff, variant="sym", seed=seed, **ew)
             lam, V = ge.lam_L, ge.V
     else:
         if n < AFFINITY_DENSE_N and not truncated:
-            L_dense = compute_affinity_refined_laplacian(edge_index, x, n, variant="sym").double()
+            L_dense = compute_affinity_refined_laplacian(edge_index, x, n, variant="sym", **ew).double()
             lam, V = torch.linalg.eigh(L_dense)
             del L_dense
         else:
@@ -277,13 +316,19 @@ def prepare(
     pca_order: str = "code",
     _spectrum_cache: Optional[Dict[Tuple, Spectrum]] = None,
     force_full: bool = False,
+    edge_weight: Optional[torch.Tensor] = None,
+    weight_reduce: str = "max",
 ) -> Prepared:
-    """Build the residual field for one template bandwidth gamma."""
+    """Build the residual field for one template bandwidth gamma.
+
+    ``edge_weight`` (one nonnegative weight per column of ``data.edge_index``) makes the graph weighted; see
+    ``resolve_edge_weights`` for the choices of the entry points.
+    """
     x = preprocess_features(data.x, data.edge_index, pca=pca, pca_order=pca_order)
     n, d = x.shape
     edge_index = data.edge_index
 
-    skey = (name, graph, k, seed, pca, pca_order, force_full)
+    skey = (name, graph, k, seed, pca, pca_order, force_full, weight_tag(edge_weight, weight_reduce))
     spec = None
     if _spectrum_cache is not None:
         spec = _spectrum_cache.get(skey)
@@ -291,7 +336,7 @@ def prepare(
         spec = compute_spectrum(
             x, edge_index, n, graph=graph, k=k, seed=seed,
             cache_dir=cache_dir, cache_tag=f"{name}_pca{pca}_{pca_order}_f64",
-            force_full=force_full,
+            force_full=force_full, edge_weight=edge_weight, weight_reduce=weight_reduce,
         )
         if _spectrum_cache is not None:
             _spectrum_cache[skey] = spec
@@ -302,7 +347,7 @@ def prepare(
 
     node_weights = None
     if template.startswith("affinity"):
-        aff = compute_local_affinity(x, edge_index, n)
+        aff = compute_local_affinity(x, edge_index, n, edge_weight, weight_reduce)
         node_weights = affinity_to_weights(aff).double()
     x_np = x64.numpy()
     if template.endswith("_unit"):

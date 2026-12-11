@@ -1,6 +1,7 @@
 """Run the matrix-free EB smoothing template on datasets of any size and report both tails.
 Usage: PYTHONPATH=. python ebgad/experiments/ebsmooth_run.py <dataset> ... [--variant sym|comb] [--seed k]
-       [--permute-check] [--out results/ebgad_v4_ebsmooth]
+       [--permute-check] [--edge-weights auto|none|count] [--out results/ebgad_v4_ebsmooth]
+A dataset is a name or a graph file (path/to/graph.npz, see DATA.md); stored edge weights are used by default.
 Env: PROBES (Lanczos probes, 20), LSTEPS (Lanczos steps, 80), HUTCH (Hutchinson probes, 128).
 Scores: s (standardized residual energy), CAM / DEV / TWO-SIDED (calibrated lower / upper / two-sided
 tail surprise of log s under the EB log-normal scale prior fitted on the evaluated nodes).
@@ -10,8 +11,8 @@ import sys, os, json, time
 import numpy as np
 from scipy.stats import norm, spearmanr
 from sklearn.metrics import roc_auc_score, average_precision_score
-from data_utils import load_data
-from ebgad.prep import preprocess_features, permute_data
+from data_utils import dataset_name, load_data
+from ebgad.prep import EDGE_WEIGHT_MODES, preprocess_features, permute_data, resolve_edge_weights
 from ebgad.ebsmooth import EBSmoother, laplacian_csr, rcm_order
 from ebgad.hier import fit_scale_prior
 from ebgad.nulls import ratio_tails
@@ -40,11 +41,12 @@ def run_once(data, variant, seed, pca=None):
     """Fit and score; nodes are processed in reverse Cuthill-McKee order (cache-friendly products) and
     every per-node array is mapped back to the original order before returning."""
     n0 = data.num_nodes
+    ew, red, _ = resolve_edge_weights(data, cli.edge_weights, cli.weight_reduce)   # one weight per edge, order kept below
     if cli.reorder:
-        perm = rcm_order(laplacian_csr(data.edge_index, n0, variant=variant))
+        perm = rcm_order(laplacian_csr(data.edge_index, n0, variant=variant, edge_weight=ew, reduce=red))
         data = permute_data(data, perm)          # new index i holds old node perm[i]
     x = preprocess_features(data.x, data.edge_index, pca=pca).double().numpy(); n, d = x.shape
-    L = laplacian_csr(data.edge_index, n, variant=variant)
+    L = laplacian_csr(data.edge_index, n, variant=variant, edge_weight=ew, reduce=red)
     t1 = time.time()
     from ebgad.ebsmooth import spectral_bound
     sm = EBSmoother(L, x, n_probes=P, m=M, seed=seed, verbose=cli.verbose,
@@ -84,6 +86,10 @@ ap.add_argument("--col-scales", action="store_true", help="EB column scales (col
 ap.add_argument("--regional", action="store_true", help="also compute the regional leg g_i (template vs population)")
 ap.add_argument("--bands", type=int, default=4, help="relaxation bands for the surprise (shape) channel; 0 disables")
 ap.add_argument("--degree", type=int, default=50, help="Chebyshev degree of the band filters")
+ap.add_argument("--edge-weights", default="auto", choices=list(EDGE_WEIGHT_MODES),
+                help="auto: weights stored with the graph, if any; none: unweighted; count: stored entries of a pair")
+ap.add_argument("--weight-reduce", default="max", choices=["max", "add", "mean"],
+                help="how the stored entries of a pair combine into its weight")
 cli = ap.parse_args()
 args, variant, seed, permute_check = cli.datasets, cli.variant, cli.seed, cli.permute_check
 out_dir = cli.out or ("results/ebgad_v4_ebsmooth" + ("" if variant == "sym" else "_" + variant))
@@ -95,7 +101,7 @@ def au(y, s):
 
 for name in args:
     t0 = time.time()
-    data = load_data(name)
+    data = load_data(name); name = dataset_name(name)
     y_all = data.y.numpy().astype(int); m = eval_mask(y_all); y = y_all[m]
     x, L, sm, fit, res, secs = run_once(data, variant, seed, cli.pca)
     n, d = x.shape
@@ -149,6 +155,7 @@ for name in args:
     np.savez_compressed(os.path.join(out_dir, f"{name}_scores.npz"), s=s, S_ii=res["S_ii"], tau2=res["tau2"],
                         delta_sq=(res["delta"] ** 2).sum(1), y=y_all, **tails)
     json.dump({"dataset": name, "variant": variant, "seed": seed, "pca": cli.pca, "n": n, "d": d, "fit": fit.as_dict(), "scale_prior": prior,
+               "edge_weights": resolve_edge_weights(data, cli.edge_weights, cli.weight_reduce)[2],
                "probes": P, "lanczos_steps": M, "hutch": H, "DEV": dev, "CAM": cam,
                "TWO-SIDED": au(y, tails["TWO-SIDED"][m]), "SHAPE": au(y, tails["SHAPE"][m]), "COMBINED": au(y, tails["COMBINED"][m]),
                "surprise": {k: au(y, tails[k][m]) for k in tails if k.startswith("S")} if surprise_diag else None,

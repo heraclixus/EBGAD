@@ -31,9 +31,14 @@ from scipy.optimize import minimize
 from bridge.graph_ops import compute_sparse_laplacian
 
 
-def laplacian_csr(edge_index: torch.Tensor, n: int, variant: str = "sym") -> sp.csr_matrix:
-    """Symmetric-normalized ("sym", spectrum in [0, 2]) or combinatorial ("comb", D - A) Laplacian."""
-    L = compute_sparse_laplacian(edge_index, n, variant=variant).coalesce()
+def laplacian_csr(edge_index: torch.Tensor, n: int, variant: str = "sym",
+                  edge_weight: Optional[torch.Tensor] = None, reduce: str = "max") -> sp.csr_matrix:
+    """Symmetric-normalized ("sym", spectrum in [0, 2]) or combinatorial ("comb", D - A) Laplacian.
+
+    With ``edge_weight`` (one nonnegative weight per column of ``edge_index``) it is the Laplacian of the weighted
+    graph; ``reduce`` says how the entries of a pair are combined (bridge.graph_ops.symmetric_edge_weights).
+    """
+    L = compute_sparse_laplacian(edge_index, n, variant=variant, edge_weight=edge_weight, reduce=reduce).coalesce()
     idx = L.indices().numpy(); val = L.values().double().numpy()
     return sp.csr_matrix((val, (idx[0], idx[1])), shape=(n, n))
 

@@ -33,7 +33,7 @@ from scipy.stats import rankdata
 
 from ebgad.fit import PAPER_KAPPAS, fit_horizon, fit_prepared, select_gamma
 from ebgad.nulls import member_tails, null_check
-from ebgad.prep import permute_data, prepare
+from ebgad.prep import EDGE_WEIGHT_MODES, permute_data, prepare, resolve_edge_weights
 from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
                           compute_members, conditional_residual, node_tau2,
                           normalized_conditional_residual, profile_specs)
@@ -120,13 +120,17 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     use_jac = {"auto": unit, "on": True, "off": False}[args.jacobian]
     k_arg = None if args.k in (None, "full") else int(args.k)
     force_full = args.k == "full"
+    edge_weight, weight_reduce, weight_label = resolve_edge_weights(data, args.edge_weights, args.weight_reduce)
+    if verbose and edge_weight is not None:
+        print(f"  weighted graph: {weight_label} weights, pairs combined by {weight_reduce}", flush=True)
     fits = []
     best_prep, best_key = None, -np.inf
     for g in gammas:
         prep = prepare(name, data, g, template=args.template, graph=args.graph,
                        pca=args.pca, k=k_arg, subspace=args.subspace, seed=args.seed,
                        cache_dir=args.cache_dir, pca_order=args.pca_order,
-                       _spectrum_cache=spectrum_cache, force_full=force_full)
+                       _spectrum_cache=spectrum_cache, force_full=force_full,
+                       edge_weight=edge_weight, weight_reduce=weight_reduce)
         fit = fit_prepared(prep, kappas=parse_list(args.kappas))
         fits.append(fit)
         key = fit.ml_jac if use_jac else fit.ml
@@ -247,6 +251,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         "gamma_profile": [f.as_dict() for f in fits],
         "template": args.template, "graph": args.graph, "pca": args.pca,
         "subspace": args.subspace, "start": args.start, "rough": args.rough, "bank": args.bank,
+        "edge_weights": weight_label, "weight_reduce": weight_reduce if edge_weight is not None else None,
         "horizon_fit": horizon,
         "hier": hier_diag,
         "two_groups": tg_diag,
@@ -270,6 +275,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--template", default="low", choices=["low", "affinity", "low_unit", "affinity_unit"],
                     help="low/affinity = paper's unnormalized Matern template; *_unit = unit-DC-gain template")
     ap.add_argument("--graph", default="original", choices=["original", "affinity"])
+    ap.add_argument("--edge-weights", default="auto", choices=list(EDGE_WEIGHT_MODES),
+                    help="auto: use the weights stored with the graph, if any; none: every linked pair weighs 1; "
+                         "count: every stored entry of a pair counts 1 (reciprocated or repeated edges weigh more)")
+    ap.add_argument("--weight-reduce", default="max", choices=["max", "add", "mean"],
+                    help="how the stored entries of a pair (both directions, repeats) combine into its weight")
     ap.add_argument("--pca", type=int, default=None)
     ap.add_argument("--pca-order", default="code", choices=["code", "paper"])
     ap.add_argument("--k", default=None, help="truncation k; default = paper auto rule; 'full' forces the full spectrum "
