@@ -1,7 +1,8 @@
 # EB-GAD
 
-Official code for the NeurIPS 2026 paper **"Graph Anomaly Detection as Dynamical Transport: Training-Free Scoring
-via Empirical Bayes"**.
+Official code for the NeurIPS 2026 paper **"Graph Anomaly Detection as Finite-Horizon Control: Training-Free
+Scoring via Empirical Bayes"**. The `main` branch holds the package; the scripts behind the paper's tables and
+figures are kept at the tag [`neurips2026`](https://github.com/heraclixus/EBGAD/tree/neurips2026).
 
 EB-GAD is a training-free detector of anomalous nodes in attributed graphs. It models normal node features as a
 graph Ornstein-Uhlenbeck (GOU) relaxation toward a graph-filtered template, fits the graph precision of that
@@ -15,7 +16,6 @@ to reach its observed features. No neural network is trained, and labels are use
 | `ebgad/` | The EB-GAD package: spectrum and template (`prep`), empirical-Bayes fit (`fit`), transport score bank (`scores`), exact per-node null distributions (`nulls`), label-free selection (`select`, `twogroups`), hierarchical scale prior and marginal surprise (`hier`, `surprise`). |
 | `run_ebgad.py` | Entry point of the package: load, preprocess, fit, score, select, report. |
 | `soc/`, `bridge/` | Core of the implementation behind the paper's experiments: GOU trainer, prior optimizer and transport scores (`soc/`); graph operators, spectra and the PCA encoder (`bridge/`). The package names are historical. |
-| `neurips2026/` | The scripts behind the paper's experiments: score bank, selector, ablations, prior studies, figures. Indexed in `neurips2026/README.md`. |
 | `baselines/` | Runners for the baselines. Third-party code is not redistributed, see `baselines/README.md`. |
 | `ebgad/ebsmooth.py`, `ebgad/edgeleg.py`, `docs/ebsmooth.md` | Matrix-free EB smoothing (no eigendecomposition, exact null) and the edge statistic. |
 | `ebgad/experiments/` | Diagnostics, gates and runners for the package, indexed in its README. |
@@ -56,21 +56,19 @@ thousand nodes the first run computes the full spectrum and caches it under `cac
 several minutes.
 
 The defaults of `run_ebgad.py` are those of the package, not the per-dataset configurations of the paper: the
-numbers of the paper come from the scripts in `neurips2026/`.
+numbers of the paper come from the scripts at the `neurips2026` tag.
 
 ## The paper's experiments
 
-The scripts in `neurips2026/` are the ones behind the tables and figures. The two library-like entry points are
-the transport score bank with its label-free selectors, and the trajectory-level scores:
+The scripts behind the paper's tables and figures are not on `main`. They are kept, with the code they ran on, at
+the tag `neurips2026`:
 
 ```bash
-python neurips2026/test_dynamic_score_bank.py --dataset weibo
-python neurips2026/test_dynamic_hypotheses.py --dataset weibo --out results/hypotheses_weibo.json
+git checkout neurips2026
 ```
 
-`--dataset` takes a name or a comma-separated list. `neurips2026/README.md` lists every script with a one-line
-description. Large graphs (Elliptic, T-Finance, DGraph) use a truncated eigendecomposition, cached by the
-`neurips2026/precompute_*.py` scripts.
+At that tag, `camera_ready/README.md` gives the commands that regenerate the paper's numbers and
+`neurips2026/README.md` lists every experiment script with a one-line description.
 
 ## Matrix-free EB smoothing
 

@@ -58,9 +58,9 @@ Direct links:
 
 ## 5. Derived caches
 
-`cache/` holds precomputed eigendecompositions for the large graphs. Regenerate them with
-`neurips2026/precompute_dgraph_eigen.py`, `neurips2026/precompute_dgraph_lowrank.py` and
-`neurips2026/precompute_medium_eigen.py` once the raw data is in place.
+`run_ebgad.py` caches the eigendecompositions it computes under `cache/ebgad` (`--cache-dir`), so only the first
+run on a graph pays for them. The paper's scripts at the `neurips2026` tag precompute their own caches for the
+large graphs (`neurips2026/precompute_*.py` at that tag).
 
 ## Verify
 
