@@ -32,6 +32,22 @@ def test_full_spectrum_request_reaches_the_affinity_operator(monkeypatch):
     np.testing.assert_array_equal(forced.V, dense.V)
 
 
+def test_full_affinity_spectrum_has_its_own_cache_entry(monkeypatch, tmp_path):
+    """The full spectrum must not be read from, or written over, the cached lowest modes of the same graph."""
+    x, ei, n = fixture_graph()
+    monkeypatch.setattr(prep, "AFFINITY_DENSE_N", 100)
+    first = prep.compute_spectrum(x, ei, n, graph="affinity", force_full=True, cache_dir=str(tmp_path), cache_tag="g")
+    files = sorted(f.name for f in tmp_path.iterdir())
+    assert len(files) == 1 and "_kNonefull_" in files[0]
+    again = prep.compute_spectrum(x, ei, n, graph="affinity", force_full=True, cache_dir=str(tmp_path), cache_tag="g")
+    np.testing.assert_array_equal(again.lam, first.lam)
+    assert again.n_null == first.n_null and again.k == n
+    # below the threshold there is one spectrum, under the name it always had
+    monkeypatch.setattr(prep, "AFFINITY_DENSE_N", 8000)
+    prep.compute_spectrum(x, ei, n, graph="affinity", cache_dir=str(tmp_path), cache_tag="g")
+    assert any("_kNone_" in f.name for f in tmp_path.iterdir())
+
+
 def test_block_and_dense_routes_span_the_same_eigenspaces():
     """The per-component spectrum of the input graph agrees with the dense one, eigenvalue by eigenvalue.
 

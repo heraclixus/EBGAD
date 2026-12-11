@@ -300,8 +300,11 @@ def compute_spectrum(
     key = None
     if cache_dir:
         os.makedirs(cache_dir, exist_ok=True)
-        h = hashlib.md5(f"{cache_tag}|{graph}|{k_eff}|{seed}|{n}".encode()).hexdigest()[:10]
-        key = os.path.join(cache_dir, f"spec_{cache_tag}_{graph}_k{k_eff}_s{seed}_{h}.npz")
+        # The affinity operator has two spectra with k_eff = None from AFFINITY_DENSE_N nodes on: its 500 lowest
+        # modes, and the full one when asked for.
+        k_tag = f"{k_eff}full" if (graph == "affinity" and full_affinity and n >= AFFINITY_DENSE_N) else f"{k_eff}"
+        h = hashlib.md5(f"{cache_tag}|{graph}|{k_tag}|{seed}|{n}".encode()).hexdigest()[:10]
+        key = os.path.join(cache_dir, f"spec_{cache_tag}_{graph}_k{k_tag}_s{seed}_{h}.npz")
 
     if key and os.path.exists(key):
         z = np.load(key)
