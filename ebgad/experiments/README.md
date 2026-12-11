@@ -4,6 +4,7 @@ Diagnostics and gates for the `ebgad` package. Run from the repository root with
 
 ## Pipeline diagnostics
 
+- `benchmark_table.py`: Tables of a set of label-free runs: what each way of selecting a score gives, and what edge weights change.
 - `cam_trivial_baselines.py`: Is CAM a degree or feature-norm artifact?
 - `evidence_mixture.py`: Feasibility: two-groups EB with a learned Gaussian alternative in the calibrated evidence space.
 - `evidence_plane.py`: Selection-free 2-D score
