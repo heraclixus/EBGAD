@@ -19,6 +19,7 @@ to reach its observed features. No neural network is trained, and labels are use
 | `baselines/` | Runners for the baselines. Third-party code is not redistributed, see `baselines/README.md`. |
 | `ebgad/ebsmooth.py`, `ebgad/edgeleg.py`, `docs/ebsmooth.md` | Matrix-free EB smoothing (no eigendecomposition, exact null) and the edge statistic. |
 | `docs/weighted_graphs.md` | Graphs with edge weights: how to give them and what they change. |
+| `ebgad/labels.py`, `docs/partial_labels.md` | Using a few labels: the labels choose between the label-free score and a model fitted on them, and override only on strong evidence. |
 | `ebgad/experiments/` | Diagnostics, gates and runners for the package, indexed in its README. |
 | `tools/` | Dataset converters. |
 | `tests/` | Tests on small synthetic graphs, with the reference outputs they must reproduce. |
@@ -102,6 +103,20 @@ python run_ebgad.py --dataset weibo --edge-weights count      # reciprocated or 
 
 `--edge-weights none` ignores stored weights and `--weight-reduce max|add|mean` says how the two directions of a
 pair combine. `docs/weighted_graphs.md` has the rules and what to expect.
+
+## A few labels
+
+The pipeline needs no labels. When some nodes are labeled, `--label-frac` uses them: a logistic regression over
+the bank of scores is fitted on the labeled nodes, and it replaces the label-free selection only if it is
+significantly better on them (cross-validated AUROC, paired test). With too few labels nothing changes.
+
+```bash
+python run_ebgad.py --dataset weibo --pca 64 --label-frac 0.05      # label 5% of the nodes at random, evaluate on the rest
+python run_ebgad.py --dataset my_graph.npz --label-frac 1           # use every label stored in the file (y = 1, 0; -1 unknown)
+```
+
+`--label-features` also offers a model on the scores and the node features. The final score is written as
+`LABELS` beside the label-free scores. `docs/partial_labels.md` has the rule and the measurements.
 
 ## Tests
 
