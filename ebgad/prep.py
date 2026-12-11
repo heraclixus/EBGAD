@@ -252,7 +252,8 @@ def compute_spectrum(
 
     ``graph="original"`` uses the input edge set; ``graph="affinity"`` uses
     the affinity-refined reweighting of the same edge set (Appendix B).
-    Full dense eigh below LARGE_N nodes, seeded LOBPCG above, unless
+    Full dense eigh below LARGE_N nodes (below AFFINITY_DENSE_N for the affinity operator, whose 500 lowest
+    modes are used from there on), seeded LOBPCG above, unless
     ``force_full`` (then dense, via the block-diagonal route when the graph
     is a union of small components; n^2 * 8 bytes of memory).
     With ``edge_weight`` both operators are those of the weighted graph.
@@ -284,7 +285,12 @@ def compute_spectrum(
         else:
             dense = True
     else:
-        dense = n < AFFINITY_DENSE_N and not truncated
+        # Full spectrum below AFFINITY_DENSE_N nodes, or when asked for (force_full): per component when the
+        # components are small, dense otherwise. In between, the 500 lowest modes, as in the paper's code.
+        full_affinity = not truncated and (n < AFFINITY_DENSE_N or force_full)
+        affinity_blocks = (full_affinity and n >= AFFINITY_DENSE_N
+                           and largest_component(L_sparse, n) <= BLOCK_MAX_SIZE)
+        dense = full_affinity and not affinity_blocks
     loops = edge_index[0] == edge_index[1]
     if edge_weight is not None:
         loops = loops & (torch.as_tensor(edge_weight).reshape(-1) > 0)
@@ -318,7 +324,10 @@ def compute_spectrum(
             ge = GraphEigenTruncated(edge_index, n, k=k_eff, variant="sym", seed=seed, **ew)
             lam, V = ge.lam_L, ge.V
     else:
-        if n < AFFINITY_DENSE_N and not truncated:
+        bd = block_diagonal_eigh(L_sparse, n) if affinity_blocks else None
+        if bd is not None:
+            lam, V = (torch.from_numpy(bd[0]), torch.from_numpy(bd[1]))
+        elif dense or affinity_blocks:
             L_dense = compute_affinity_refined_laplacian(edge_index, x, n, variant="sym", **ew).double()
             lam, V = torch.linalg.eigh(L_dense)
             del L_dense

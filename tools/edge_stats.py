@@ -9,6 +9,7 @@ For every dataset (a name known to data_utils.load_data, or a .npz graph file):
   both ways    pairs stored in both directions
   repeated     pairs with an entry stored more than once in the same direction
   count varies pairs whose number of stored entries differs from the most common one (the largest in brackets)
+  components   connected components, with the number of nodes that have no neighbor in brackets
   stored       weights stored with the graph (used by --edge-weights auto), or "-"
 
 A graph stored as a symmetric matrix has every pair both ways and the same count on every pair, which the
@@ -46,6 +47,7 @@ def edge_stats(data) -> dict:
         "count_max": int(count.max()) if len(count) else 0,
         "count_varies": int((count != np.bincount(count).argmax()).sum()) if len(count) else 0,
         "components": int(n_comp), "largest_component": int(np.bincount(labels).max()),
+        "isolated": int((np.bincount(labels) == 1).sum()),
         "stored_weights": None,
     }
     if stored is not None:
@@ -78,7 +80,7 @@ def main():
             dataset_name(name), f"{s['n']:,}", f"{s['entries']:,}", f"{s['pairs']:,}", f"{s['both_ways']:,}",
             100.0 * s["both_ways"] / max(s["pairs"], 1), f"{s['repeated']:,}",
             "no" if s["count_varies"] == 0 else "%s pairs (max %d)" % (f"{s['count_varies']:,}", s["count_max"]),
-            f"{s['components']:,}", "-" if w is None else "%d values, %.3g to %.3g" % (w["distinct"], w["min"], w["max"])),
+            "%s (%s)" % (f"{s['components']:,}", f"{s['isolated']:,}"), "-" if w is None else "%d values, %.3g to %.3g" % (w["distinct"], w["min"], w["max"])),
             flush=True)
     if args.out:
         with open(args.out, "w") as fh:
