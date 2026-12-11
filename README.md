@@ -18,6 +18,7 @@ to reach its observed features. No neural network is trained, and labels are use
 | `soc/`, `bridge/` | Core of the implementation behind the paper's experiments: GOU trainer, prior optimizer and transport scores (`soc/`); graph operators, spectra and the PCA encoder (`bridge/`). The package names are historical. |
 | `baselines/` | Runners for the baselines. Third-party code is not redistributed, see `baselines/README.md`. |
 | `ebgad/ebsmooth.py`, `ebgad/edgeleg.py`, `docs/ebsmooth.md` | Matrix-free EB smoothing (no eigendecomposition, exact null) and the edge statistic. |
+| `docs/weighted_graphs.md` | Graphs with edge weights: how to give them and what they change. |
 | `ebgad/experiments/` | Diagnostics, gates and runners for the package, indexed in its README. |
 | `tools/` | Dataset converters. |
 | `tests/` | Tests on small synthetic graphs, with the reference outputs they must reproduce. |
@@ -88,6 +89,19 @@ each of its neighbors, standardized on the population of edges.
 ```bash
 PYTHONPATH=. python ebgad/experiments/edge_leg_run.py reddit --out results/edge_leg
 ```
+
+## Weighted graphs
+
+Edge weights make the graph operator the Laplacian of the weighted graph; the fit and the scores are otherwise
+unchanged. Weights come with the graph (an `edge_weight` array in a graph file) or are derived from it:
+
+```bash
+python run_ebgad.py --dataset my_graph.npz                    # uses edge_weight if the file has it
+python run_ebgad.py --dataset weibo --edge-weights count      # reciprocated or repeated edges weigh more
+```
+
+`--edge-weights none` ignores stored weights and `--weight-reduce max|add|mean` says how the two directions of a
+pair combine. `docs/weighted_graphs.md` has the rules and what to expect.
 
 ## Tests
 
