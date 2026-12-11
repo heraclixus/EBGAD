@@ -39,6 +39,7 @@ from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
                           normalized_conditional_residual, profile_specs)
 from ebgad.select import scan_score, select
 from ebgad.graphstats import compute_graph_stats, density_adjusted_template_gammas
+from ebgad.labels import LABEL_MIN, reveal_labels, use_labels
 
 
 def parse_list(text, cast=float):
@@ -307,6 +308,15 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--null-check", type=int, default=0, metavar="B",
                     help="Monte Carlo self-check of the closed-form nulls: B field draws on a 1000-node subset")
     ap.add_argument("--permute-check", action="store_true")
+    ap.add_argument("--label-frac", type=float, default=0.0, metavar="P",
+                    help="use the labels of a random share P of the evaluable nodes (1 = all of them) to choose the "
+                         "final score, and report every metric on the other nodes (ebgad/labels.py, docs/partial_labels.md)")
+    ap.add_argument("--label-seed", type=int, default=0, help="seed of the random share")
+    ap.add_argument("--label-features", action="store_true",
+                    help="also offer a model on the bank and the node features as a candidate")
+    ap.add_argument("--label-alpha", type=float, default=0.05, help="level of the test that lets labels override the label-free selection")
+    ap.add_argument("--label-min", type=int, default=LABEL_MIN,
+                    help="labeled anomalies, and labeled normal nodes, needed before any override")
     ap.add_argument("--cache-dir", default="cache/ebgad")
     ap.add_argument("--out", default="results/ebgad_v2")
     return ap
@@ -358,6 +368,29 @@ def main(argv=None):
     res["metrics"] = {r[0]: {"auroc": r[1], "auprc": r[2]} for r in rows}
     res["oracle"] = {"name": oracle[0], "auroc": oracle[1]}
 
+    labeled_nodes = None
+    if args.label_frac > 0:
+        labeled_nodes, y_lab = reveal_labels(y, args.label_frac, seed=args.label_seed)
+        out = use_labels(dict(scores), res["selected"], labeled_nodes, y_lab,
+                         features=prep.x if args.label_features else None,
+                         alpha=args.label_alpha, min_labeled=args.label_min, seed=args.seed)
+        held = mask.copy()
+        held[labeled_nodes] = False
+        report = {"frac": args.label_frac, "seed": args.label_seed, "n_labeled": int(len(labeled_nodes)), **out.as_dict()}
+        readings = {"label-free": scores[res["selected"]], "with labels": out.score}
+        readings.update({tag + " (no guard)": vec for tag, vec in out.extras.items()})
+        report["heldout"] = {"n": int(held.sum())}
+        for tag, vec in readings.items():
+            a_, p_ = metrics(y, vec, held)
+            report["heldout"][tag] = {"auroc": a_, "auprc": p_}
+        scores["LABELS"] = out.score
+        res["labels"] = report
+        print(f"\n[labels] {len(labeled_nodes)} labeled nodes ({out.n_anomalies} anomalies, {out.n_normal} normal): "
+              f"{'switched to ' + out.choice if out.switched else 'kept ' + out.default}")
+        print(f"  {out.reason}")
+        print(f"  on the {int(held.sum())} other evaluable nodes (AUROC/AUPRC): "
+              + "  ".join("%s %.2f/%.2f" % (tag, m_["auroc"], m_["auprc"]) for tag, m_ in report["heldout"].items() if tag != "n"))
+
     if args.null_check:
         check_cond = (not args.no_cond) and (not prep.truncated)
         print(f"\n[null-check] B={args.null_check} simulated fields from the fitted prior; KS(p, U[0,1]) per statistic:")
@@ -396,7 +429,10 @@ def main(argv=None):
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, f"{name}.json"), "w") as fh:
         json.dump(res, fh, indent=2, default=float)
-    np.savez_compressed(os.path.join(args.out, f"{name}_scores.npz"), y=y, **{k_: v for k_, v in scores.items()})
+    arrays = {k_: v for k_, v in scores.items()}
+    if labeled_nodes is not None:
+        arrays["labeled"] = np.isin(np.arange(len(y)), labeled_nodes)
+    np.savez_compressed(os.path.join(args.out, f"{name}_scores.npz"), y=y, **arrays)
     print(f"\nwrote {args.out}/{name}.json and {name}_scores.npz")
 
 

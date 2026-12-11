@@ -11,6 +11,7 @@ Diagnostics and gates for the `ebgad` package. Run from the repository root with
 - `fdr_calibration.py`: Calibration of the two-groups posterior
 - `fraud_table.py`: Final fraud-family table from results/ebgad_v2_fraud/seed{0,1,2}.
 - `label_efficient_selection.py`: Label-efficient selection
+- `label_fraction.py`: What do a few labels buy? The rule of `ebgad/labels.py` on score dumps, at several label fractions.
 - `learned_alternative.py`: Two-groups EB with a LEARNED alternative on the calibrated magnitude statistic.
 - `null_check_debug.py`: Per-node against pooled validation of the closed-form nulls on a truncated spectrum.
 - `robust_eb_imputation.py`: Robust EB via conditional imputation of flagged rows (scratch experiment).

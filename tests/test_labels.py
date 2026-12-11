@@ -1,0 +1,210 @@
+"""Partial labels: the AUROC machinery, the override rule, and the entry-point option."""
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+from sklearn.metrics import roc_auc_score
+
+from conftest import ROOT
+
+from ebgad.labels import auc_components, paired_auc_difference, reveal_labels, stacked_scores, use_labels
+
+
+def toy(n=3000, rate=0.05, seed=0):
+    """Labels and a small bank: a good score, a weak one, pure noise, and the good one upside down."""
+    rng = np.random.default_rng(seed)
+    y = (rng.random(n) < rate).astype(int)
+    good = 2.0 * y + rng.standard_normal(n)             # AUROC about 0.92
+    weak = 0.5 * y + rng.standard_normal(n)             # about 0.64
+    return y, {"good": good, "weak": weak, "noise": rng.standard_normal(n), "upside_down": -good}
+
+
+def labeled_sample(y, n_pos, n_neg, seed=0):
+    rng = np.random.default_rng(seed)
+    idx = np.concatenate([rng.choice(np.where(y == 1)[0], n_pos, replace=False),
+                          rng.choice(np.where(y == 0)[0], n_neg, replace=False)])
+    return idx, y[idx]
+
+
+def heldout_auc(y, score, labeled):
+    test = np.ones(len(y), bool)
+    test[labeled] = False
+    return roc_auc_score(y[test], score[test])
+
+
+# ---------------------------------------------------------------- AUROC and its paired variance
+
+def brute_components(s, y):
+    pos, neg = s[y == 1], s[y == 0]
+    psi = (pos[:, None] > neg[None, :]) + 0.5 * (pos[:, None] == neg[None, :])
+    return psi.mean(axis=1), psi.mean(axis=0)
+
+
+def test_auc_components_match_definitions():
+    rng = np.random.default_rng(1)
+    y = (rng.random(200) < 0.3).astype(int)
+    S = np.column_stack([y + rng.standard_normal(200), np.round(rng.standard_normal(200), 1), rng.integers(0, 3, 200)])
+    auc, V10, V01 = auc_components(S, y)       # the last two columns have ties
+    for k in range(S.shape[1]):
+        assert auc[k] == pytest.approx(roc_auc_score(y, S[:, k]), abs=1e-12)
+        b10, b01 = brute_components(S[:, k], y)
+        np.testing.assert_allclose(V10[:, k], b10, atol=1e-12)
+        np.testing.assert_allclose(V01[:, k], b01, atol=1e-12)
+
+
+def test_paired_difference_is_delong():
+    rng = np.random.default_rng(2)
+    y = (rng.random(300) < 0.2).astype(int)
+    a = y + rng.standard_normal(300)
+    b = a + 0.5 * rng.standard_normal(300)      # correlated with a
+    auc, V10, V01 = auc_components(np.column_stack([a, b]), y)
+    delta, var = paired_auc_difference(V10[:, [1]], V01[:, [1]], V10[:, 0], V01[:, 0])
+    m, n = int(y.sum()), int((1 - y).sum())
+    S10, S01 = np.cov(V10.T), np.cov(V01.T)     # DeLong et al. (1988), contrast (-1, 1)
+    want = (S10[0, 0] + S10[1, 1] - 2 * S10[0, 1]) / m + (S01[0, 0] + S01[1, 1] - 2 * S01[0, 1]) / n
+    assert delta[0] == pytest.approx(auc[1] - auc[0], abs=1e-12)
+    assert var[0] == pytest.approx(want, rel=1e-10)
+
+
+def test_reveal_labels():
+    y = np.array([0, 1, -1, 0, 1, 0, 0, -1] * 50)
+    idx, lab = reveal_labels(y, 0.25, seed=3)
+    idx2, _ = reveal_labels(y, 0.25, seed=3)
+    assert np.array_equal(idx, idx2) and np.array_equal(lab, y[idx])
+    assert (y[idx] >= 0).all() and 40 < len(idx) < 110          # 300 evaluable nodes, a quarter of them
+    everything, _ = reveal_labels(y, 1.0)
+    assert len(everything) == 300
+    with pytest.raises(ValueError):
+        reveal_labels(y, 0.0)
+
+
+# ---------------------------------------------------------------- the rule
+
+def test_without_both_classes_the_default_is_kept():
+    y, bank = toy()
+    idx = np.where(y == 0)[0][:50]
+    out = use_labels(bank, "noise", idx, y[idx])
+    assert not out.switched and out.choice == "noise"
+    assert np.array_equal(out.score, bank["noise"])
+    empty = use_labels(bank, "noise", [], [])
+    assert not empty.switched
+
+
+def test_few_labels_never_override():
+    """Below the minimum number of labeled anomalies the default stays, whatever the labels suggest."""
+    y, bank = toy()
+    for seed in range(10):
+        idx, lab = labeled_sample(y, 3, 200, seed)
+        out = use_labels(bank, "noise", idx, lab)
+        assert not out.switched and np.array_equal(out.score, bank["noise"])
+        assert "stack" in out.extras                       # the unguarded readings are still returned
+
+
+def test_enough_labels_replace_a_poor_default():
+    y, bank = toy()
+    idx, lab = labeled_sample(y, 40, 600)
+    out = use_labels(bank, "noise", idx, lab)
+    assert out.switched and out.choice != "noise"
+    assert out.candidates[0].lower > 0 and out.candidates[0].name == out.choice
+    assert heldout_auc(y, out.score, idx) > 0.85 > heldout_auc(y, bank["noise"], idx) + 0.3
+
+
+def test_an_upside_down_default_is_repaired():
+    y, bank = toy()
+    idx, lab = labeled_sample(y, 40, 600)
+    out = use_labels(bank, "upside_down", idx, lab)
+    assert out.switched and out.choice == "stack"
+    assert heldout_auc(y, out.score, idx) > 0.85
+
+
+def test_members_as_alternatives():
+    """With members=True a single bank member, possibly read downward, can replace the default."""
+    y, bank = toy()
+    idx, lab = labeled_sample(y, 40, 600)
+    out = use_labels({"upside_down": bank["upside_down"], "noise": bank["noise"]}, "noise", idx, lab,
+                     members=True, stack=False)
+    assert out.switched and out.choice == "-upside_down"
+    assert np.array_equal(out.score, -bank["upside_down"])
+    names = [c.name for c in out.candidates]
+    assert "upside_down" in names and "-noise" in names and "noise" not in names
+
+
+def test_a_good_default_is_kept():
+    """Candidates that are no better than the default must not replace it."""
+    y, bank = toy()
+    rng = np.random.default_rng(5)
+    pool = {"good": bank["good"]}
+    pool.update({f"noise{i}": rng.standard_normal(len(y)) for i in range(30)})
+    switched = 0
+    for seed in range(20):
+        idx, lab = labeled_sample(y, 15, 300, seed)
+        switched += use_labels(pool, "good", idx, lab).switched
+    assert switched <= 1          # the test has level 5 percent
+
+
+def test_features_candidate():
+    y, bank = toy()
+    rng = np.random.default_rng(6)
+    features = np.column_stack([3.0 * y + rng.standard_normal(len(y)), rng.standard_normal((len(y), 5))])
+    pool = {"noise": bank["noise"], "weak": bank["weak"]}
+    idx, lab = labeled_sample(y, 40, 600)
+    out = use_labels(pool, "noise", idx, lab, features=features)
+    assert out.switched and out.choice == "stack+features"
+    assert heldout_auc(y, out.score, idx) > 0.95
+
+
+def test_stacked_scores_cross_validation():
+    y, bank = toy()
+    X = np.column_stack(list(bank.values()))
+    idx, lab = labeled_sample(y, 30, 300)
+    full, oof = stacked_scores(X, idx, lab)
+    assert full.shape == (len(y),) and oof.shape == (len(idx),)
+    assert roc_auc_score(lab, oof) > 0.8
+    _, none = stacked_scores(X, idx[[0, 1, 30, 31, 32]], lab[[0, 1, 30, 31, 32]])
+    assert none is None                                    # two anomalies cannot fill five folds
+
+
+def test_input_checks():
+    y, bank = toy()
+    with pytest.raises(KeyError):
+        use_labels(bank, "missing", [0, 1], [0, 1])
+    with pytest.raises(ValueError):
+        use_labels(bank, "good", [0, 1], [0, 2])
+    with pytest.raises(ValueError):
+        use_labels(bank, "good", [0, 1, 2], [0, 1])
+
+
+# ---------------------------------------------------------------- entry point and study script
+
+def test_entry_point_with_labels(pipeline, tmp_path):
+    res, scores, text = pipeline("sbm1500_s0", ["--label-frac", "0.5", "--label-seed", "1"])
+    rep = res["labels"]
+    assert rep["n_labeled"] == int(scores["labeled"].sum()) and rep["n_anomalies"] + rep["n_normal"] == rep["n_labeled"]
+    assert "LABELS" in scores and "[labels]" in text
+    held = rep["heldout"]
+    assert held["n"] == len(scores["y"]) - rep["n_labeled"]
+    assert held["with labels"]["auroc"] >= held["label-free"]["auroc"] - 0.5
+    if not rep["switched"]:
+        assert np.array_equal(scores["LABELS"], scores[res["selected"]])
+    again, scores2, _ = pipeline("sbm1500_s0", ["--label-frac", "0.5", "--label-seed", "1"], sub="again")
+    assert again["labels"]["choice"] == rep["choice"]
+    np.testing.assert_allclose(scores2["LABELS"], scores["LABELS"], rtol=1e-9)
+    # the label-free outputs do not depend on the label options
+    _, plain, _ = pipeline("sbm1500_s0", sub="plain")
+    for key in plain:
+        np.testing.assert_array_equal(plain[key], scores[key])
+
+
+def test_label_fraction_study_runs(pipeline, tmp_path):
+    pipeline("iso600_s5", sub="dump")
+    out = tmp_path / "study.json"
+    env = dict(os.environ, PYTHONPATH=ROOT)
+    done = subprocess.run([sys.executable, os.path.join(ROOT, "ebgad", "experiments", "label_fraction.py"),
+                           str(tmp_path / "dump"), "--fracs", "0.2,0.5", "--draws", "3", "--out", str(out)],
+                          capture_output=True, text=True, env=env, cwd=ROOT)
+    assert done.returncode == 0, done.stderr[-2000:]
+    rec = json.load(open(out))["iso600_s5"]
+    assert set(rec["fracs"]) == {"0.2", "0.5"} and "rule" in rec["fracs"]["0.5"]
