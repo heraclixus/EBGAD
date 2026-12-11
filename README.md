@@ -20,6 +20,7 @@ to reach its observed features. No neural network is trained, and labels are use
 | `ebgad/ebsmooth.py`, `ebgad/edgeleg.py`, `docs/ebsmooth.md` | Matrix-free EB smoothing (no eigendecomposition, exact null) and the edge statistic. |
 | `ebgad/experiments/` | Diagnostics, gates and runners for the package, indexed in its README. |
 | `tools/` | Dataset converters. |
+| `tests/` | Tests on small synthetic graphs, with the reference outputs they must reproduce. |
 | `data_utils.py`, `eval_utils.py` | Dataset loading and metrics. |
 | `DATA.md` | How to obtain the datasets. |
 
@@ -87,6 +88,16 @@ each of its neighbors, standardized on the population of edges.
 ```bash
 PYTHONPATH=. python ebgad/experiments/edge_leg_run.py reddit --out results/edge_leg
 ```
+
+## Tests
+
+```bash
+pip install -e ".[test]"
+pytest
+```
+
+The tests run the pipeline on the two synthetic graphs of `tests/fixtures` and compare every score with the
+reference outputs stored beside them, so a change that moves a number is noticed. They take about a minute.
 
 ## Baselines
 

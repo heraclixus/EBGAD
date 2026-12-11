@@ -23,7 +23,12 @@ dependencies = [
 
 [project.optional-dependencies]
 baselines = ["pyod"]
+test = ["pytest"]
 
 [tool.setuptools]
 packages = ["ebgad", "soc", "bridge"]
 py-modules = ["data_utils", "eval_utils", "run_ebgad"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]
