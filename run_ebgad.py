@@ -37,7 +37,7 @@ from ebgad.prep import EDGE_WEIGHT_MODES, permute_data, prepare, resolve_edge_we
 from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
                           compute_members, conditional_residual, node_tau2,
                           normalized_conditional_residual, profile_specs)
-from ebgad.select import scan_score, select
+from ebgad.select import EQUILIBRIUM, equilibrium_score, resolve_selection, scan_score, select
 from ebgad.graphstats import compute_graph_stats, density_adjusted_template_gammas
 from ebgad.labels import LABEL_MIN, reveal_labels, use_labels
 
@@ -174,7 +174,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         except NotImplementedError:
             pass
         pvals[m.name] = entry
-    selected, cands = select(pvals)
+    excess_pick, cands = select(pvals)
     # Selection-free scan scores over the pool and over each channel.
     energy_names = [n for n in scores if n in ("J*", "P") or n.startswith(("C@", "D@"))]
     ratio_names = [n for n in scores if n in ("R", "NP") or n.startswith(("CR@", "DR@"))]
@@ -245,6 +245,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
                   f"bulk z_J*=({dg['bulk_z_energy_Jstar'][0]:+.2f},{dg['bulk_z_energy_Jstar'][1]:.2f}) "
                   f"bulk z_R=({dg['bulk_z_ratio_R'][0]:+.2f},{dg['bulk_z_ratio_R'][1]:.2f}) "
                   f"pi: mag {dg['pi_mag']:.3f} E {dg['pi_E_best']:.3f} R {dg['pi_R_best']:.3f} -> channel {dg['channel']}", flush=True)
+    scores[EQUILIBRIUM] = equilibrium_score(scores)
+    selected = resolve_selection(args.select, scores, excess_pick)
     res = {
         "dataset": name, "n": prep.n, "d": prep.d, "k": prep.k,
         "gamma": fit.gamma, "rho": fit.rho, "kappa": fit.kappa, "ml": fit.ml, "ml_jac": fit.ml_jac,
@@ -260,6 +262,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         "camouflage": cam_diag,
         "pool_groups": groups,
         "selected": selected,
+        "selection": {"rule": args.select, "excess_pick": excess_pick},
         "candidates": {n: c.summary() for n, c in cands.items()},
         "seconds": time.time() - t0,
     }
@@ -300,6 +303,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--bands", type=int, default=4, help="number of relaxation-rate bands for the surprise score")
     ap.add_argument("--null-population", default="eval", choices=["eval", "all"],
                     help="fit the hierarchical null on the evaluated (labeled) nodes or on all nodes (label values are never used)")
+    ap.add_argument("--select", default="equilibrium", metavar="RULE",
+                    help="the selected score: equilibrium (default) = EQ, the mean percentile rank of J* and R; excess = "
+                         "the member with the largest upper-tail excess mass; or the name of a score, e.g. J*, R, SCAN-E "
+                         "(docs/selection.md)")
     ap.add_argument("--bank", default="profile", choices=["profile", "paper", "both"],
                     help="statistic pool besides J*, R, P: dissipation-rate profile (default), the paper's (Gamma, lam_c) bank, or both")
     ap.add_argument("--no-cond", action="store_true", help="exclude the conditional residual P")
@@ -356,16 +363,16 @@ def main(argv=None):
     print("%-14s %7s %7s %8s %7s %8s %7s %8s %8s" % ("statistic", "AUROC", "AUPRC", "pi1_mir", "mode_w", "pi1_gau", "s0_w", "d0_z", "s0_z"))
     for r in rows_sorted[:12]:
         print("%-14s %7.2f %7.2f %8.4f %7.3f %8.4f %7.3f %8.2f %8.2f" % r)
-    derived = ("SCAN", "MAG", "HSCAN", "H-", "TG-", "SURPRISE", "S-", "CAM", "DEV", "TWO-SIDED")
+    derived = ("SCAN", "MAG", "HSCAN", "H-", "TG-", "SURPRISE", "S-", "CAM", "DEV", "TWO-SIDED", EQUILIBRIUM)
+    sel = next(r for r in rows if r[0] == res["selected"])
     scan_rows = [r for r in rows if r[0].startswith(derived)]
     rows = [r for r in rows if not r[0].startswith(derived)]
     oracle = max(rows, key=lambda r: (r[1] if np.isfinite(r[1]) else -1))
-    sel = next((r for r in rows if r[0] == res["selected"]), None)
     eq = {r[0]: r[1] for r in rows if r[0] in ("J*", "R", "P", "NP")}
     print(f"\nselected {res['selected']}: AUROC {sel[1]:.2f} AUPRC {sel[2]:.2f} | oracle {oracle[0]} {oracle[1]:.2f} "
           f"| J* {eq.get('J*', float('nan')):.2f} R {eq.get('R', float('nan')):.2f} P {eq.get('P', float('nan')):.2f} NP {eq.get('NP', float('nan')):.2f}")
     print("selection-free: " + "  ".join("%s %.2f/%.2f" % (r[0], r[1], r[2]) for r in scan_rows) + "   (AUROC/AUPRC)")
-    res["metrics"] = {r[0]: {"auroc": r[1], "auprc": r[2]} for r in rows}
+    res["metrics"] = {r[0]: {"auroc": r[1], "auprc": r[2]} for r in rows + scan_rows}
     res["oracle"] = {"name": oracle[0], "auroc": oracle[1]}
 
     labeled_nodes = None

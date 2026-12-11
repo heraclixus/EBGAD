@@ -44,6 +44,8 @@
   "start": "template",
   "rough": "isotropic",
   "bank": "profile",
+  "edge_weights": "none",
+  "weight_reduce": null,
   "horizon_fit": null,
   "hier": null,
   "two_groups": null,
@@ -108,7 +110,11 @@
       "DR@1e-05"
     ]
   },
-  "selected": "DR@0.5",
+  "selected": "EQ",
+  "selection": {
+    "rule": "equilibrium",
+    "excess_pick": "DR@0.5"
+  },
   "candidates": {
     "J*": {
       "pi1": 0.043907338354591645,
@@ -309,7 +315,7 @@
       "degenerate": false
     }
   },
-  "seconds": 7.727859973907471,
+  "seconds": 6.464614152908325,
   "metrics": {
     "J*": {
       "auroc": 85.19232171313703,
@@ -382,6 +388,26 @@
     "DR@1e-05": {
       "auroc": 11.09872827071898,
       "auprc": 2.398668783833508
+    },
+    "SCAN": {
+      "auroc": 77.70880419951881,
+      "auprc": 41.892295074614054
+    },
+    "SCAN-E": {
+      "auroc": 78.23686869212904,
+      "auprc": 61.20960956647908
+    },
+    "SCAN-R": {
+      "auroc": 73.14474383143597,
+      "auprc": 20.706786638927834
+    },
+    "SCAN-top3": {
+      "auroc": 75.15388861692931,
+      "auprc": 42.87498738681432
+    },
+    "EQ": {
+      "auroc": 87.88263844767788,
+      "auprc": 64.15344502953155
     }
   },
   "oracle": {
@@ -475,7 +501,7 @@
     }
   },
   "permute_check": {
-    "selected_perm": "DR@0.5",
+    "selected_perm": "EQ",
     "spearman": {
       "J*": 1.0,
       "R": 1.0,
@@ -498,7 +524,8 @@
       "SCAN": 1.0,
       "SCAN-E": 1.0,
       "SCAN-R": 1.0,
-      "SCAN-top3": 1.0
+      "SCAN-top3": 1.0,
+      "EQ": 1.0
     }
   }
 }

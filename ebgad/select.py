@@ -1,4 +1,17 @@
-"""Label-free selection: empirical null + upper-tail non-null mass.
+"""Label-free selection.
+
+The default score: EQ. The fitted model has two equilibrium readings of a node, the energy J* (how much of
+the fitted Gaussian energy the node carries) and the ratio R (the share of the node's residual that the graph
+geometry makes expensive). Which of the two carries the anomalies depends on the graph, the gap between them
+reaches 40 AUROC points, and no label-free criterion tried so far picks the right one reliably. EQ is therefore
+the neutral combination: the mean of the percentile ranks of J* and R. ``resolve_selection`` returns it by
+default, a named score when the anomaly type is known (``--select J*``, ``--select R``, any score of the bank),
+or the excess-mass pick below (``--select excess``).
+
+The excess-mass rule (kept as a diagnostic, and as an option). It picks, among all members of the bank, the
+one with the largest estimated non-null mass in its upper tail. On the benchmarks it selects a score that ranks
+the anomalies the wrong way on about half of the graphs (docs/selection.md): the dissipation ratios it favors
+have right-skewed distributions whether or not the skew comes from anomalies.
 
 For each candidate statistic s_i with per-node null mean m_i under the
 fitted prior (scores.BankMember.null_mean) and exact tail probabilities:
@@ -14,7 +27,7 @@ fitted prior (scores.BankMember.null_mean) and exact tail probabilities:
      percent of the w's (Efron 2004, JASA; the locfdr default).
   3. pi1_upper = mass of f(w) above pi0 f0(w) for w > delta0: estimated
      non-null mass in the anomalous direction. One-sided.
-  4. Select argmax pi1_upper. Node score = 1 - local fdr = 1 - pi0 f0 / f.
+  4. The excess-mass pick is argmax pi1_upper. Node score = 1 - local fdr = 1 - pi0 f0 / f.
 
 Calibration diagnostic: z_i = Phi^{-1}(1 - p_i) from the exact tails; its
 bulk center and scale (delta0_z, sigma0_z) say how far the plug-in null is
@@ -32,9 +45,42 @@ from dataclasses import dataclass, field
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
-from scipy.stats import norm
+from scipy.stats import norm, rankdata
 
 P_MIN = 1e-300
+EQUILIBRIUM = "EQ"                       # name of the default score
+SELECT_RULES = ("equilibrium", "excess")
+
+
+def percentile_rank(score: np.ndarray) -> np.ndarray:
+    """Ranks scaled to (0, 1]; ties share their average rank, so the result does not depend on the node order."""
+    s = np.nan_to_num(np.asarray(score, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    return rankdata(s) / len(s)
+
+
+def equilibrium_score(scores: Dict[str, np.ndarray]) -> np.ndarray:
+    """EQ: mean percentile rank of the equilibrium energy J* and the equilibrium ratio R.
+
+    When the bank holds only one of the two (R is dropped when it ranks the nodes exactly as J* does), EQ is the
+    percentile rank of that one.
+    """
+    parts = [percentile_rank(scores[k]) for k in ("J*", "R") if k in scores]
+    if not parts:
+        raise KeyError("the bank holds neither J* nor R")
+    return np.mean(parts, axis=0)
+
+
+def resolve_selection(rule: str, scores: Dict[str, np.ndarray], excess_pick: Optional[str]) -> str:
+    """Name of the selected score: EQ by default, the excess-mass pick, or the score named by ``rule``."""
+    if rule == "equilibrium":
+        return EQUILIBRIUM
+    if rule == "excess":
+        if excess_pick is None:
+            raise ValueError("the excess-mass rule found no usable candidate")
+        return excess_pick
+    if rule in scores:
+        return rule
+    raise ValueError(f"--select {rule!r}: not a rule {SELECT_RULES} and not a score of this run {sorted(scores)}")
 
 # Numerical-degeneracy guard (implementation default, not a selection cutoff):
 # a candidate whose leverage-standardized log statistic varies by less than
@@ -223,7 +269,7 @@ def scan_score(cands: Dict[str, "Candidate"], names: Optional[Sequence[str]] = N
 
 
 def select(pool: Dict[str, dict]) -> tuple:
-    """Return (selected name, {name: Candidate}).
+    """The excess-mass rule: return (name of its pick, {name: Candidate}).
 
     ``pool`` maps a statistic name to a dict with keys stat, null_mean and
     optionally sf, cdf.
