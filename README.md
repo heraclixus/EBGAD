@@ -54,7 +54,9 @@ python run_ebgad.py --dataset disney --permute-check --null-check 30 --out resul
 `run_ebgad.py` prints the AUROC and AUPRC of every statistic of the bank, the selected score and the
 selection-free scan, and writes `<out>/<dataset>.json` and `<out>/<dataset>_scores.npz` (every reported score per
 node). `--permute-check` reruns the pipeline on a randomly relabeled copy of the graph and reports the rank
-agreement of every score, which must not depend on the node order. `--null-check B` compares the closed-form null
+agreement of every score, which must not depend on the node order. Nodes the model cannot tell apart get the
+same score: scores that agree up to rounding are made equal, so such nodes share a rank instead of being ordered
+by rounding error, which changes with the number of threads. `--null-check B` compares the closed-form null
 distributions with `B` Monte Carlo draws from the fitted model. `python run_ebgad.py --help` lists the options
 (template family, bandwidth and precision grids, PCA, spectrum truncation, large-graph options). On a graph of ten
 thousand nodes the first run computes the full spectrum and caches it under `cache/`; with both gates it takes

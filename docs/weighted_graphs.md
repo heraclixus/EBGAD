@@ -50,7 +50,7 @@ repeatedly, whether the count varies between pairs, and any stored weights.
 - `--graph affinity` is itself a weighted graph: the weight of an edge is `w_i w_j max(0, cos(x_i, x_j))`, the
   cosine similarity of the two feature vectors times a trust factor `w` per node (its mean similarity to its
   neighbors, rescaled to [0, 1]). An edge between dissimilar nodes is removed. From 8,000 nodes on this operator
-  is decomposed on its 500 lowest modes unless `--k full` asks for all of them.
+  is decomposed on its lowest modes (500 up to 100,000 nodes, fewer above) unless `--k full` asks for all of them.
 - Two things stay unweighted: the graph statistics that set the default bandwidth grid (feature homophily and
   edge density), and the edge statistic of `ebgad/edgeleg.py`.
 
@@ -98,35 +98,35 @@ are equal on every pair, where the weighted run is the unweighted one.
 | Dataset | EQ | count | affinity | J* | count | affinity | R | count | affinity |
 |---|---|---|---|---|---|---|---|---|---|
 | Weibo | 80.2 | 79.3 | 58.8 | 92.6 | 93.0 | 82.7 | 63.3 | 61.1 | 31.4 |
-| Reddit | 45.0 | same | 57.3 | 47.5 | same | 60.1 | 45.4 | same | 48.3 |
-| Amazon | 69.6 | same | 62.5 | 67.4 | same | 74.1 | 62.9 | same | 44.2 |
+| Reddit | 44.9 | same | 57.3 | 47.5 | same | 60.1 | 45.4 | same | 48.3 |
+| Amazon | 69.6 | same | 62.6 | 67.4 | same | 74.1 | 62.9 | same | 44.2 |
 | YelpChi | 46.2 | same | 55.3 | 57.0 | same | 63.4 | 36.3 | same | 45.8 |
 | BlogCatalog | 57.9 | same | 67.6 | 57.8 | same | 73.1 | 56.3 | same | 60.6 |
-| Facebook | 80.9 | same | 81.6 | 64.2 | same | 60.5 | 81.9 | same | 87.7 |
+| Facebook | 80.9 | same | 81.7 | 64.2 | same | 60.5 | 81.9 | same | 87.8 |
 | ACM | 71.9 | 71.8 | 56.2 | 75.4 | 75.1 | 67.2 | 66.1 | 66.3 | 39.8 |
 | Tolokers | 46.0 | same | 43.1 | 47.2 | same | 41.9 | 47.0 | same | 46.8 |
-| Questions | 53.8 | same | 62.3 | 55.9 | same | 63.6 | 51.4 | same | 60.9 |
+| Questions | 53.8 | same | 63.0 | 55.9 | same | 63.4 | 51.4 | same | 62.3 |
 | T-Finance | 83.3 | same | 41.0 | 81.6 | same | 66.0 | 80.1 | same | 19.8 |
-| Elliptic | 67.3 | same | 57.4 | 58.6 | same | 51.9 | 74.4 | same | 61.9 |
-| Elliptic++ | 66.5 | same | 53.6 | 58.2 | same | 48.2 | 73.6 | same | 58.0 |
-| **Mean** | 64.0 | 64.0 | 58.1 | 63.6 | 63.6 | 62.7 | 61.6 | 61.4 | 50.4 |
+| Elliptic | 67.3 | same | 57.4\* | 58.6 | same | 51.9\* | 74.4 | same | 61.9\* |
+| Elliptic++ | 66.5 | same | 53.9\* | 58.2 | same | 48.3\* | 73.6 | same | 57.9\* |
+| DGraph | 47.4 | 46.4 | 44.5\* | 45.0 | 44.1 | 43.2\* | 49.8 | 48.9 | 45.7\* |
+| **Mean** | 62.8 | 62.6 | 57.1 | 62.2 | 62.1 | 61.2 | 60.7 | 60.4 | 50.2 |
 
-DGraph (3.7 million nodes), the thirteenth benchmark of the paper, is not in this table: its runs had not
-finished when the table was written.
+\* every computed mode of this run is in the Laplacian nullspace (`degenerate` in its result file).
 
-Entry counts change little where they exist. `EQ`: Weibo 80.2 to 79.3 (`J*` 92.6 to 93.0); ACM 71.9 to 71.8 (`J*` 75.4 to 75.1).
-On the other ten graphs the run is the unweighted one.
+Entry counts change little where they exist. `EQ`: Weibo 80.2 to 79.3 (`J*` 92.6 to 93.0); ACM 71.9 to 71.8 (`J*`
+75.4 to 75.1); DGraph 47.4 to 46.4 (`J*` 45.0 to 44.1). On the other ten graphs the run is the unweighted one.
 
-Feature affinity is not a free improvement. Over the twelve graphs it moves `EQ` from 64.0 to 58.1 on average, with
-large changes in both directions: up on Reddit +12.3, BlogCatalog +9.7, YelpChi +9.1, Questions +8.5;
-down on T-Finance -42.3, Weibo -21.4, ACM -15.7, Elliptic++ -12.9, Elliptic -9.9, Amazon -7.1, Tolokers -2.9.
-A likely reason: the affinity weights are computed from the same features that the model then scores, and they
-cut the edges between dissimilar nodes, so where the anomalies are the nodes that disagree with their neighbors
-the weighting removes the very edges that make them expensive.
+Feature affinity is not a free improvement. Over the thirteen graphs it moves `EQ` from 62.8 to 57.1 on average,
+with large changes in both directions: up on Reddit +12.4, BlogCatalog +9.7, Questions +9.2, YelpChi +9.1; down on
+T-Finance -42.3, Weibo -21.4, ACM -15.7, Elliptic++ -12.6, Elliptic -9.9, Amazon -7.0, Tolokers -2.9, DGraph -2.9.
+A likely reason: the affinity weights are computed from the same features that the model then scores, and they cut
+the edges between dissimilar nodes, so where the anomalies are the nodes that disagree with their neighbors the
+weighting removes the very edges that make them expensive.
 
 Weights that encode interaction strength measured independently of the features, such as transaction amounts or
-contact counts, are the intended use of the weighted operator. No benchmark provides them, so that case is
-covered by the tests and not by a measurement here.
+contact counts, are the intended use of the weighted operator. No benchmark provides them, so that case is covered
+by the tests and not by a measurement here.
 
 ```bash
 python run_ebgad.py --dataset NAME --pca 64 --edge-weights count --out results/count_weights
@@ -136,8 +136,15 @@ PYTHONPATH=. python ebgad/experiments/benchmark_table.py results/label_free \
     --compare results/count_weights results/affinity_weights
 ```
 
-The affinity runs use as many modes as the unweighted ones: all of them below 20,000 nodes and on YelpChi, the
-lowest 500 or fewer on the larger graphs. The result files are in `docs/benchmarks/`.
+The affinity runs compute as many modes as the unweighted ones: all of them below 20,000 nodes and on YelpChi, the
+lowest 500 or fewer on the larger graphs. Removing edges splits a graph into more components, and every component
+of two or more nodes puts one mode into the nullspace, which is not modeled: Questions models 58 of its 500
+computed modes (499 unweighted); T-Finance models 469 of its 500 computed modes (496 unweighted). On Elliptic,
+Elliptic++ and DGraph every computed mode is nullspace (300, 300 and 128 modes). Those runs are marked with a
+star: they keep the modes, since there is nothing else, and only see which component a node is in.
+
+The result files are in `docs/benchmarks/`; each records the modes it computed (`modes_computed`), how many of
+them are nullspace (`null_modes`) and how many it models (`k`).
 
 ### In the configuration of the paper
 

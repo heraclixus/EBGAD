@@ -37,37 +37,34 @@ labels can identify: a reference, not a method.
 | Dataset | Nodes | Modes | EQ (default) | J* | R | Excess-mass pick | Best member |
 |---|---|---|---|---|---|---|---|
 | Weibo | 8,405 | 8,403 | 80.2 | 92.6 | 63.3 | 68.9 (`DR@0.001`) | 94.8 (`D@0.001`) |
-| Reddit | 10,984 | 10,981 | 45.0 | 47.5 | 45.4 | 44.4 (`DR@0.03`) | 49.8 (`DR@0`) |
+| Reddit | 10,984 | 10,981 | 44.9 | 47.5 | 45.4 | 44.4 (`DR@0.03`) | 49.8 (`DR@0`) |
 | Amazon | 10,224 | 9,893 | 69.6 | 67.4 | 62.9 | 43.5 (`DR@1e-05`) | 67.8 (`D@0`) |
-| YelpChi | 23,831 | 16,523 | 46.2 | 57.0 | 36.3 | 26.0 (`DR@0.1`) | 72.4 (`P`) |
+| YelpChi | 23,831 | 16,523 | 46.2 | 57.0 | 36.3 | 25.3 (`DR@1e-05`) | 72.4 (`P`) |
 | BlogCatalog | 5,196 | 5,195 | 57.9 | 57.8 | 56.3 | 44.6 (`DR@0.03`) | 57.8 (`J*`) |
 | Facebook | 1,081 | 1,080 | 80.9 | 64.2 | 81.9 | 21.1 (`DR@0.2`) | 87.3 (`DR@0`) |
-| ACM | 16,484 | 16,459 | 71.9 | 75.4 | 66.1 | 73.1 (`D@0.2`) | 76.7 (`SCAN-E`) |
+| ACM | 16,484 | 16,459 | 71.9 | 75.4 | 66.1 | 68.4 (`DR@0`) | 76.7 (`SCAN-E`) |
 | Tolokers | 11,758 | 11,757 | 46.0 | 47.2 | 47.0 | 49.1 (`DR@0.001`) | 51.9 (`SCAN-R`) |
 | Questions | 48,921 | 499 | 53.8 | 55.9 | 51.4 | 58.7 (`P`) | 58.7 (`P`) |
 | T-Finance | 39,357 | 496 | 83.3 | 81.6 | 80.1 | 86.4 (`DR@1e-05`) | 86.4 (`DR@1e-05`) |
 | Elliptic | 203,769 | 251 | 67.3 | 58.6 | 74.4 | 58.6 (`J*`) | 82.4 (`SCAN-R`) |
 | Elliptic++ | 203,769 | 251 | 66.5 | 58.2 | 73.6 | 11.9 (`P`) | 81.2 (`SCAN-R`) |
-| **Mean** | | | 64.0 | 63.6 | 61.6 | 48.9 | 72.3 |
-| **Below 50** | | | 3 of 12 | 2 of 12 | 3 of 12 | 7 of 12 | 1 of 12 |
-| **Lowest** | | | 45.0 | 47.2 | 36.3 | 11.9 | 49.8 |
+| DGraph | 3,700,550 | 127 | 47.4 | 45.0 | 49.8 | 34.6 (`P`) | 57.2 (`SCAN-R`) |
+| **Mean** | | | 62.8 | 62.2 | 60.7 | 47.4 | 71.1 |
+| **Below 50** | | | 4 of 13 | 3 of 13 | 4 of 13 | 8 of 13 | 1 of 13 |
+| **Lowest** | | | 44.9 | 45.0 | 36.3 | 11.9 | 49.8 |
 
-DGraph (3.7 million nodes), the thirteenth benchmark of the paper, is not in this table: its runs had not
-finished when the table was written.
-
-On average `EQ` (64.0) and `J*` (63.6) are level, `R` is at 61.6, and the excess-mass rule at 48.9: its pick is
-below 50 on 7 of the twelve graphs, which means it ranks the anomalies the wrong way there (down to 11.9 on
+On average `EQ` (62.8) and `J*` (62.2) are level, `R` is at 60.7, and the excess-mass rule at 47.4: its pick is
+below 50 on 8 of the thirteen graphs, which means it ranks the anomalies the wrong way there (down to 11.9 on
 Elliptic++). That rule was the default before `EQ`.
 
 What `EQ` buys over choosing one reading is a bound on the damage. It is never more than 12.4 points below the
-better of `J*` and `R` (Weibo), while `J*` alone falls 17.7 short (Facebook) and `R` alone 29.3 (Weibo);
-averaged over the graphs the shortfall is 3.6, 4.1 and 6.1 points. `EQ` is above both readings on 3 graphs,
-between them on 7 and below both on 2.
+better of `J*` and `R` (Weibo), while `J*` alone falls 17.7 short (Facebook) and `R` alone 29.3 (Weibo); averaged
+over the graphs the shortfall is 3.6, 4.1 and 5.7 points. `EQ` is above both readings on 3 graphs, between them on
+8 and below both on 2.
 
-It does not repair the graphs where neither reading works: `EQ` is below 50 on
-Reddit (45.0), YelpChi (46.2), Tolokers (46.0).
-The best member of the bank is 8.3 points above `EQ` on average, and it is a different member on almost every
-graph (8 distinct ones here), which is the selection problem in one line.
+It does not repair the graphs where neither reading works: `EQ` is below 50 on Reddit (44.9), YelpChi (46.2),
+Tolokers (46.0), DGraph (47.4). The best member of the bank is 8.3 points above `EQ` on average, and it is a
+different member on almost every graph (8 distinct ones here), which is the selection problem in one line.
 
 ## What a label-free selection cannot know
 
@@ -88,11 +85,16 @@ Two things do settle the choice:
 ## Reproducing the table
 
 ```bash
-for d in weibo reddit amazon yelpchi blogcatalog facebook acm tolokers questions t_finance elliptic elliptic_plus_plus; do
+for d in weibo reddit amazon yelpchi blogcatalog facebook acm tolokers questions t_finance elliptic elliptic_plus_plus dgraph; do
   python run_ebgad.py --dataset $d --pca 64 --out results/label_free
 done
 PYTHONPATH=. python ebgad/experiments/benchmark_table.py results/label_free
 ```
 
 The result files of these runs are in `docs/benchmarks/label_free/`, so the last command also works on that
-folder. Numbers move in the second decimal between platforms (the eigensolvers differ in rounding).
+folder. Numbers move in the second decimal between platforms (the eigensolvers differ in rounding). On one
+platform they repeat to the third decimal whatever the number of threads: nodes the model cannot tell apart have
+equal scores in exact arithmetic, and scores that agree up to rounding are made equal (`merge_ties` in
+`ebgad/scores.py`), so such nodes share a rank instead of being ordered by rounding error. The twelve smaller
+graphs take about an hour together on eight CPU threads; DGraph takes about three hours, nearly all of it in the
+eigensolver for the 128 lowest modes of its 3.7 million nodes.
