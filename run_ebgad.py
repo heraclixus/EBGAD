@@ -35,7 +35,7 @@ from ebgad.fit import PAPER_KAPPAS, fit_horizon, fit_prepared, select_gamma
 from ebgad.nulls import member_tails, null_check
 from ebgad.prep import EDGE_WEIGHT_MODES, permute_data, prepare, resolve_edge_weights
 from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
-                          compute_members, conditional_residual, node_tau2,
+                          compute_members, conditional_residual, merge_ties, node_tau2,
                           normalized_conditional_residual, profile_specs)
 from ebgad.select import EQUILIBRIUM, equilibrium_score, resolve_selection, scan_score, select
 from ebgad.graphstats import compute_graph_stats, density_adjusted_template_gammas
@@ -166,6 +166,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         members.append(conditional_residual(prep, fit.rho, fit.kappa))
     if args.np:
         members.append(normalized_conditional_residual(prep, fit.rho, fit.kappa, node_tau2(prep, q, args.rough)))
+    for m in members:
+        m.score = merge_ties(m.score)
     n_all = len(members)
     members, groups = dedupe_members(members, np.random.default_rng(args.seed))
     if verbose:
@@ -251,6 +253,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
                   f"bulk z_J*=({dg['bulk_z_energy_Jstar'][0]:+.2f},{dg['bulk_z_energy_Jstar'][1]:.2f}) "
                   f"bulk z_R=({dg['bulk_z_ratio_R'][0]:+.2f},{dg['bulk_z_ratio_R'][1]:.2f}) "
                   f"pi: mag {dg['pi_mag']:.3f} E {dg['pi_E_best']:.3f} R {dg['pi_R_best']:.3f} -> channel {dg['channel']}", flush=True)
+    member_names = {m.name for m in members}
+    scores = {k: (v if k in member_names else merge_ties(v)) for k, v in scores.items()}
     scores[EQUILIBRIUM] = equilibrium_score(scores)
     selected = resolve_selection(args.select, scores, excess_pick)
     res = {

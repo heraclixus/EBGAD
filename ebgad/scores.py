@@ -23,8 +23,39 @@ PAPER_HORIZONS: List[float] = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, np.inf]
 PAPER_LAMS: List[float] = [0.1, 1.0, 10.0, 100.0, np.inf]
 
 
+TIE_RTOL = 1e-9          # scores that differ by less than this fraction of their size are the same score
+TIE_FLOOR = 1e-3         # ... or by less than TIE_RTOL * TIE_FLOOR of the mean size, for scores that are zero
+
+
 def fmt(v: float) -> str:
     return "inf" if np.isinf(v) else ("%g" % v)
+
+
+def merge_ties(score: np.ndarray, rtol: float = TIE_RTOL) -> np.ndarray:
+    """The score with values that agree up to rounding made equal.
+
+    Nodes the model cannot tell apart (same features, equivalent positions in the graph) have the same score in
+    exact arithmetic. Floating point separates them by rounding error, and the order they then take changes with
+    the number of threads: on Reddit a group of 899 such nodes moved the AUROC of J* by 0.03 points between two
+    runs of the same command.
+
+    The sorted values are chained while two consecutive ones differ by at most ``rtol`` times the larger magnitude
+    (with a floor on the magnitude, so that values which are zero up to rounding form one chain), and every value
+    takes the smallest of its chain. The order of the nodes is otherwise unchanged; values that are not finite are
+    left alone.
+    """
+    out = np.array(score, dtype=np.float64)
+    finite = np.isfinite(out)
+    v = out[finite]
+    if v.size < 2:
+        return out
+    order = np.argsort(v, kind="stable")
+    w = v[order]
+    size = np.maximum(np.maximum(np.abs(w[1:]), np.abs(w[:-1])), TIE_FLOOR * float(np.mean(np.abs(w))))
+    first = np.concatenate([[True], np.diff(w) > rtol * size])
+    v[order] = w[first][np.cumsum(first) - 1]
+    out[finite] = v
+    return out
 
 
 def bank_weights(q: np.ndarray, Gamma: float, lam_c: float) -> np.ndarray:
