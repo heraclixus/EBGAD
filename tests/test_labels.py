@@ -226,6 +226,27 @@ def test_forest_scores_cross_validation():
     assert none is None
 
 
+def test_other_level_from_the_same_fits():
+    """label_fraction.rule_at re-decides a result at another level; it must agree with use_labels at that level."""
+    from ebgad.experiments.label_fraction import rule_at
+    y, bank = toy()
+    rng = np.random.default_rng(9)
+    features = np.column_stack([1.0 * y + rng.standard_normal(len(y)), rng.standard_normal((len(y), 3))])
+    pool = {"weak": bank["weak"], "noise": bank["noise"]}
+    outcomes = set()
+    for seed in range(8):
+        idx, lab = labeled_sample(y, 10, 150, seed)
+        loose = use_labels(pool, "weak", idx, lab, features=features)
+        strict = use_labels(pool, "weak", idx, lab, features=features, alpha=0.05)
+        vec, switched = rule_at(loose, 0.05, pool["weak"])
+        assert switched == strict.switched
+        np.testing.assert_array_equal(vec, strict.score)
+        outcomes.add((loose.switched, strict.switched))
+    assert len(outcomes) > 1                                  # the two bars do differ on some draws
+    few = use_labels(pool, "weak", *labeled_sample(y, 2, 50))
+    assert rule_at(few, 0.05, pool["weak"])[1] is False       # under the floor nothing is decided
+
+
 def test_stacked_scores_cross_validation():
     y, bank = toy()
     X = np.column_stack(list(bank.values()))
@@ -278,3 +299,28 @@ def test_label_fraction_study_runs(pipeline, tmp_path):
     assert done.returncode == 0, done.stderr[-2000:]
     rec = json.load(open(out))["iso600_s5"]
     assert set(rec["fracs"]) == {"0.2", "0.5"} and "rule" in rec["fracs"]["0.5"]
+    assert rec["alpha"] == LABEL_ALPHA and 0.0 <= rec["fracs"]["0.5"]["below"] <= 1.0
+    assert {"strict", "below_strict", "switch_strict"} <= set(rec["fracs"]["0.5"])
+    table = subprocess.run([sys.executable, os.path.join(ROOT, "ebgad", "experiments", "label_table.py"), str(out)],
+                           capture_output=True, text=True, env=env, cwd=ROOT)
+    assert table.returncode == 0 and "the rule at the strict bar" in table.stdout, table.stderr[-2000:]
+
+
+def test_label_fraction_study_with_features(tmp_path):
+    """--features offers the forest and reports the plain forest that uses nothing of the package."""
+    import shutil
+    from conftest import FIXTURES, run_pipeline
+    graph = str(tmp_path / "toy.npz")
+    shutil.copy(os.path.join(FIXTURES, "iso600_s5.npz"), graph)
+    run_pipeline(graph, tmp_path / "dump")
+    out = tmp_path / "features.json"
+    env = dict(os.environ, PYTHONPATH=ROOT)
+    done = subprocess.run([sys.executable, os.path.join(ROOT, "ebgad", "experiments", "label_fraction.py"),
+                           str(tmp_path / "dump"), "--fracs", "0.5", "--draws", "2", "--features",
+                           "--graphs", str(tmp_path), "--out", str(out)],
+                          capture_output=True, text=True, env=env, cwd=ROOT)
+    assert done.returncode == 0, done.stderr[-2000:]
+    rec = json.load(open(out))["toy"]
+    cell = rec["fracs"]["0.5"]
+    assert rec["features"] and {"forest", "plain", "+feat"} <= set(cell)
+    assert cell["plain"] != cell["free"] and cell["forest"] != cell["free"]

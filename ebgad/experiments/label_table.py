@@ -1,16 +1,18 @@
 """Tables of the label-fraction studies written by label_fraction.py --out.
 
-Usage: python ebgad/experiments/label_table.py RULE.json [--features FEATURES.json] [--permissive PERMISSIVE.json]
+Usage: python ebgad/experiments/label_table.py RULE.json [--features FEATURES.json]
 
-RULE.json is the study with the default rule, FEATURES.json the one run with --features, PERMISSIVE.json the one
-run with a lower evidence bar (--alpha 0.5 --min-labeled 2). AUROC (%) on the nodes that were not labeled:
+RULE.json is the study with the default rule and FEATURES.json the one run with --features. Each holds the rule
+at the default evidence bar and at the strict one (alpha 0.05). AUROC (%) on the nodes that were not labeled:
 
   1. per dataset, the label-free selection (on the nodes held out at the smallest fraction) and the rule at
      every label fraction
-  2. the same with the node features offered to the rule (with --features)
+  2. the same with the node features offered to the rule (with --features), and next to it a random forest on
+     the features and their neighbor means alone, which uses nothing of this package
   3. gain over the label-free selection, mean over the datasets with the worst dataset in brackets, for the
-     rule and for the readings that use the labels without a test
-  4. the mean number of labeled anomalies behind every cell
+     rule at both bars, for the readings that use the labels without a check, and for the plain forest
+  4. the share of draws in which the rule ended more than one point under the label-free selection
+  5. the mean number of labeled anomalies behind every cell
 """
 import argparse
 import json
@@ -36,12 +38,27 @@ def header(first, fracs):
     print("|" + "---|" * len(cols))
 
 
-def per_dataset(res, key="rule"):
+def per_dataset(res, key="rule", beside=None):
+    """One row per dataset; with ``beside`` every cell is "rule / beside" (for example the plain forest)."""
     fracs = fractions(res)
     header(["Dataset", "Label-free"], fracs)
+    cell = (lambda c: "%.1f" % c[key]) if beside is None else (lambda c: "%.1f / %.1f" % (c[key], c[beside]))
     for name, r in res.items():
         free = r["fracs"][fracs[0]]["free"]          # on the largest held-out set
-        print("| %s | %.1f | %s |" % (NAMES.get(name, name), free, " | ".join("%.1f" % r["fracs"][f][key] for f in fracs)))
+        print("| %s | %.1f | %s |" % (NAMES.get(name, name), free, " | ".join(cell(r["fracs"][f]) for f in fracs)))
+    means = ["%.1f" % np.mean([r["fracs"][fracs[0]]["free"] for r in res.values()])]
+    for f in fracs:
+        means.append(cell({k: np.mean([r["fracs"][f][k] for r in res.values()]) for k in (key, beside) if k}))
+    print("| **Mean** | %s |" % " | ".join(means))
+
+
+def below_row(tag, res, key="below"):
+    cells = ["%.1f%%" % (100 * np.mean([r["fracs"][f][key] for r in res.values()])) for f in fractions(res)]
+    print("| %s | %s |" % (tag, " | ".join(cells)))
+
+
+def has(res, key):
+    return bool(res) and all(key in r["fracs"][f] for r in res.values() for f in r["fracs"])
 
 
 def gain_row(tag, res, key):
@@ -56,27 +73,42 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rule")
     ap.add_argument("--features", default=None)
-    ap.add_argument("--permissive", default=None)
     args = ap.parse_args()
     rule = load(args.rule)
     features = load(args.features) if args.features else None
-    permissive = load(args.permissive) if args.permissive else None
 
     per_dataset(rule)
     if features:
-        print("\nWith the node features offered to the rule:\n")
-        per_dataset(features)
+        plain = has(features, "plain")
+        print("\nWith the node features offered to the rule" + (" (the rule / a plain forest on the features and "
+              "their neighbor means, which uses no score of this package):\n" if plain else ":\n"))
+        per_dataset(features, beside="plain" if plain else None)
     print("\nGain over the label-free selection, mean [worst dataset]:\n")
     header(["Reading"], fractions(rule))
     gain_row("the rule", rule, "rule")
+    if has(rule, "strict"):
+        gain_row("the rule at the strict bar (alpha 0.05)", rule, "strict")
+    gain_row("best member on the labeled nodes, no check", rule, "select")
+    gain_row("stack, no check", rule, "stack")
     if features:
         gain_row("the rule with the node features", features, "rule")
-    if permissive:
-        gain_row("the rule with a lower bar", permissive, "rule")
-    gain_row("best member on the labeled nodes, no test", rule, "select")
-    gain_row("stack, no test", rule, "stack")
-    if features:
-        gain_row("stack+features, no test", features, "+feat")
+        if has(features, "strict"):
+            gain_row("the rule with the node features at the strict bar", features, "strict")
+        gain_row("stack+features, no check", features, "+feat")
+        if has(features, "forest"):
+            gain_row("forest on bank, features and neighbor means, no check", features, "forest")
+        if has(features, "plain"):
+            gain_row("plain forest on features and neighbor means, no check", features, "plain")
+    if has(rule, "below"):
+        print("\nDraws in which the rule ended more than one point under the label-free selection:\n")
+        header(["Rule"], fractions(rule))
+        below_row("the rule", rule)
+        if has(rule, "below_strict"):
+            below_row("at the strict bar", rule, "below_strict")
+        if has(features, "below"):
+            below_row("with the node features", features)
+        if has(features, "below_strict"):
+            below_row("with the node features, at the strict bar", features, "below_strict")
     print("\nLabeled anomalies (mean over the draws):\n")
     header(["Dataset"], fractions(rule))
     for name, r in rule.items():
