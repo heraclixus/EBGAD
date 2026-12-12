@@ -10,7 +10,8 @@ RESULTS_DIR holds the <dataset>.json files written by run_ebgad.py; only those f
   best     the best member of the bank, which needs the labels to be found (an upper reference, not a method)
 
 With --compare the same runs in each OTHER_DIR (for example with --edge-weights count, or --graph affinity) are
-set next to them; "same" marks a run whose weights turned out equal on every pair, which is the first run again.
+set next to them; "same" marks a run whose weights turned out equal on every pair, which is the first run again,
+and a star a run whose computed modes are all nullspace.
 """
 import argparse
 import glob
@@ -44,7 +45,9 @@ def summary(res):
     excess = (res.get("selection") or {}).get("excess_pick")
     return {"n": res["n"], "modes": res["k"], "EQ": m.get("EQ"), "J*": m.get("J*"), "R": m.get("R"),
             "excess_pick": excess, "excess": m.get(excess), "best_member": best, "best": members[best],
-            "edge_weights": res.get("edge_weights", "none"), "graph": res.get("graph", "original")}
+            "edge_weights": res.get("edge_weights", "none"), "graph": res.get("graph", "original"),
+            "modes_computed": res.get("modes_computed"), "null_modes": res.get("null_modes"),
+            "degenerate": bool(res.get("degenerate", False))}
 
 
 def fmt(v):
@@ -87,7 +90,8 @@ def compare_table(rows, others):
             cells.append(fmt(r[c]))
             for t in tags:
                 o = others[t].get(name)
-                cells.append("-" if o is None else "same" if o["edge_weights"] == "count-uniform" else fmt(o[c]))
+                cells.append("-" if o is None else "same" if o["edge_weights"] == "count-uniform"
+                             else fmt(o[c]) + ("\\*" if o["degenerate"] else ""))
         print("| %s | %s |" % (NAMES.get(name, name), " | ".join(cells)))
     means = []
     for c in ("EQ", "J*", "R"):
@@ -96,6 +100,8 @@ def compare_table(rows, others):
             vals = [others[t][n][c] for n in rows if n in others[t]]
             means.append("%.1f" % np.mean(vals) if len(vals) == len(rows) else "-")
     print("| **Mean** | %s |" % " | ".join(means))
+    if any(o["degenerate"] for t in tags for o in others[t].values()):
+        print("\n\\* every computed mode of this run is in the Laplacian nullspace (`degenerate` in its result file).")
 
 
 def main():
