@@ -37,7 +37,8 @@ from ebgad.prep import EDGE_WEIGHT_MODES, permute_data, prepare, resolve_edge_we
 from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
                           compute_members, conditional_residual, merge_ties, node_tau2,
                           normalized_conditional_residual, profile_specs)
-from ebgad.select import EQUILIBRIUM, equilibrium_score, resolve_selection, scan_score, select
+from ebgad.select import (EQUILIBRIUM, GRID_AVERAGE, GRID_TAG, equilibrium_score, grid_average_score,
+                          resolve_selection, scan_score, select)
 from ebgad.graphstats import compute_graph_stats, density_adjusted_template_gammas
 from ebgad.labels import LABEL_MIN, reveal_labels, use_labels
 
@@ -107,6 +108,17 @@ def dedupe_members(members, rng, n_sample=20000, tol=0.999):
     return kept, groups
 
 
+def bandwidth_members(prep, fit, args):
+    """J*, R and P of one bandwidth: {name: score}, ties merged, rank-identical ones dropped as in the bank."""
+    members = compute_members(prep, fit.q, bank_specs(fit.q, [(np.inf, np.inf)]), start=args.start, rough=args.rough)
+    if not args.no_cond:
+        members.append(conditional_residual(prep, fit.rho, fit.kappa))
+    for m in members:
+        m.score = merge_ties(m.score)
+    kept, _ = dedupe_members(members, np.random.default_rng(args.seed))
+    return {m.name: m.score for m in kept}
+
+
 def run_once(name, data, args, spectrum_cache, verbose=True):
     """Full label-free pipeline. Returns (result dict, {member name: score}, {name: pvalues})."""
     t0 = time.time()
@@ -128,6 +140,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         print("  count weights are the same on every pair: the unweighted graph is used", flush=True)
     fits = []
     best_prep, best_key = None, -np.inf
+    by_bandwidth = {}       # J*, R and P of every bandwidth of the grid; those of the others join the bank
     for g in gammas:
         prep = prepare(name, data, g, template=args.template, graph=args.graph,
                        pca=args.pca, k=k_arg, subspace=args.subspace, seed=args.seed,
@@ -137,6 +150,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
                        fit="modes" if use_jac else args.fit)     # the x-likelihood has its Jacobian on the computed modes
         fit = fit_prepared(prep, kappas=parse_list(args.kappas))
         fits.append(fit)
+        if len(gammas) > 1:
+            by_bandwidth[float(g)] = bandwidth_members(prep, fit, args)
         key = fit.ml_jac if use_jac else fit.ml
         if key > best_key:      # keep only the winning residual field (ACM: ~7 GB per gamma)
             best_key, best_prep = key, prep
@@ -148,6 +163,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     fit = select_gamma(fits, use_jacobian=use_jac)
     prep = best_prep
     q = fit.q
+    grid_scores = {f"{stat}{GRID_TAG}{g:g}": vec for g, group in by_bandwidth.items() if g != float(fit.gamma)
+                   for stat, vec in group.items()}
     if verbose and prep.degenerate:
         print(f"  warning: all {prep.k_computed} computed modes are in the Laplacian nullspace (the graph has at least "
               f"that many components); they are kept, but the model then only sees which component a node is in. "
@@ -258,6 +275,10 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
     member_names = {m.name for m in members}
     scores = {k: (v if k in member_names else merge_ties(v)) for k, v in scores.items()}
     scores[EQUILIBRIUM] = equilibrium_score(scores)
+    scores.update(grid_scores)
+    grid_average = grid_average_score(scores)
+    if grid_average is not None:
+        scores[GRID_AVERAGE] = merge_ties(grid_average)
     selected = resolve_selection(args.select, scores, excess_pick)
     res = {
         "dataset": name, "n": prep.n, "d": prep.d, "k": prep.k,
@@ -266,6 +287,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         "gammas": [float(g) for g in gammas], "jacobian": use_jac,
         "fit": fit.basis,
         "gamma_profile": [f.as_dict() for f in fits],
+        "grid_bank": sorted(grid_scores),
         "template": args.template, "graph": args.graph, "pca": args.pca,
         "subspace": args.subspace, "start": args.start, "rough": args.rough, "bank": args.bank,
         "edge_weights": weight_label, "weight_reduce": weight_reduce if edge_weight is not None else None,
@@ -323,9 +345,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--null-population", default="eval", choices=["eval", "all"],
                     help="fit the hierarchical null on the evaluated (labeled) nodes or on all nodes (label values are never used)")
     ap.add_argument("--select", default="equilibrium", metavar="RULE",
-                    help="the selected score: equilibrium (default) = EQ, the mean percentile rank of J* and R; excess = "
-                         "the member with the largest upper-tail excess mass; or the name of a score, e.g. J*, R, SCAN-E "
-                         "(docs/selection.md)")
+                    help="the selected score: equilibrium (default) = EQ, the mean percentile rank of J* and R; grid = "
+                         "EQ-G, the same averaged over every bandwidth of the grid; excess = the member with the "
+                         "largest upper-tail excess mass; or the name of a score, e.g. J*, R, SCAN-E (docs/selection.md)")
     ap.add_argument("--bank", default="profile", choices=["profile", "paper", "both"],
                     help="statistic pool besides J*, R, P: dissipation-rate profile (default), the paper's (Gamma, lam_c) bank, or both")
     ap.add_argument("--no-cond", action="store_true", help="exclude the conditional residual P")
@@ -382,7 +404,7 @@ def main(argv=None):
     print("%-14s %7s %7s %8s %7s %8s %7s %8s %8s" % ("statistic", "AUROC", "AUPRC", "pi1_mir", "mode_w", "pi1_gau", "s0_w", "d0_z", "s0_z"))
     for r in rows_sorted[:12]:
         print("%-14s %7.2f %7.2f %8.4f %7.3f %8.4f %7.3f %8.2f %8.2f" % r)
-    derived = ("SCAN", "MAG", "HSCAN", "H-", "TG-", "SURPRISE", "S-", "CAM", "DEV", "TWO-SIDED", EQUILIBRIUM)
+    derived = ("SCAN", "MAG", "HSCAN", "H-", "TG-", "SURPRISE", "S-", "CAM", "DEV", "TWO-SIDED", EQUILIBRIUM)  # EQ-G too
     sel = next(r for r in rows if r[0] == res["selected"])
     scan_rows = [r for r in rows if r[0].startswith(derived)]
     rows = [r for r in rows if not r[0].startswith(derived)]

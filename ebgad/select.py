@@ -6,7 +6,8 @@ geometry makes expensive). Which of the two carries the anomalies depends on the
 reaches 40 AUROC points, and no label-free criterion tried so far picks the right one reliably. EQ is therefore
 the neutral combination: the mean of the percentile ranks of J* and R. ``resolve_selection`` returns it by
 default, a named score when the anomaly type is known (``--select J*``, ``--select R``, any score of the bank),
-or the excess-mass pick below (``--select excess``).
+the same combination averaged over every bandwidth of the grid (``--select grid``, the score EQ-G), or the
+excess-mass pick below (``--select excess``).
 
 The excess-mass rule (kept as a diagnostic, and as an option). It picks, among all members of the bank, the
 one with the largest estimated non-null mass in its upper tail. On the benchmarks it selects a score that ranks
@@ -49,7 +50,9 @@ from scipy.stats import norm, rankdata
 
 P_MIN = 1e-300
 EQUILIBRIUM = "EQ"                       # name of the default score
-SELECT_RULES = ("equilibrium", "excess")
+GRID_AVERAGE = "EQ-G"                    # EQ averaged over the bandwidths of the grid (--select grid)
+GRID_TAG = "@g"                          # "J*@g0.5": the score J* at the bandwidth 0.5 of the grid
+SELECT_RULES = ("equilibrium", "grid", "excess")
 
 
 def percentile_rank(score: np.ndarray) -> np.ndarray:
@@ -70,10 +73,26 @@ def equilibrium_score(scores: Dict[str, np.ndarray]) -> np.ndarray:
     return np.mean(parts, axis=0)
 
 
+def grid_average_score(scores: Dict[str, np.ndarray]) -> Optional[np.ndarray]:
+    """EQ-G: mean percentile rank of J* and R at every bandwidth of the grid, or None with a single bandwidth.
+
+    The bank holds J* and R of the bandwidth the likelihood chose and, as "J*@g<gamma>" and "R@g<gamma>", those
+    of the other bandwidths. The likelihood's bandwidth is often not the best detector and no label-free rule
+    found so far picks a better one, so this is the hedge over the grid (docs/selection.md has the table).
+    """
+    others = [k for k in scores if k.startswith(("J*" + GRID_TAG, "R" + GRID_TAG))]
+    if not others:
+        return None
+    keys = [k for k in ("J*", "R") if k in scores] + others
+    return np.mean([percentile_rank(scores[k]) for k in keys], axis=0)
+
+
 def resolve_selection(rule: str, scores: Dict[str, np.ndarray], excess_pick: Optional[str]) -> str:
-    """Name of the selected score: EQ by default, the excess-mass pick, or the score named by ``rule``."""
+    """Name of the selected score: EQ by default, EQ-G, the excess-mass pick, or the score named by ``rule``."""
     if rule == "equilibrium":
         return EQUILIBRIUM
+    if rule == "grid":
+        return GRID_AVERAGE if GRID_AVERAGE in scores else EQUILIBRIUM      # one bandwidth: EQ-G is EQ
     if rule == "excess":
         if excess_pick is None:
             raise ValueError("the excess-mass rule found no usable candidate")
