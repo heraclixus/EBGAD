@@ -1,4 +1,4 @@
-"""Which spectrum is computed: the full-spectrum request applies to both graph operators."""
+"""Which spectrum is computed: the full-spectrum request applies to both graph operators, at any size."""
 import os
 
 import numpy as np
@@ -64,3 +64,18 @@ def test_block_and_dense_routes_span_the_same_eigenspaces():
     Pd = dense.V[:, keep_d] @ (dense.V[:, keep_d].T @ probe)
     Pb = blocks.V[:, keep_b] @ (blocks.V[:, keep_b].T @ probe)
     np.testing.assert_allclose(Pb, Pd, atol=1e-5)
+
+
+def test_dense_eigh_beyond_the_lapack_limit(monkeypatch):
+    """Above the 32-bit workspace limit another routine is used; it must give the same eigenpairs."""
+    rng = np.random.default_rng(0)
+    A = rng.standard_normal((40, 40))
+    A = torch.from_numpy(A + A.T)
+    w0, v0 = prep.dense_eigh(A)
+    assert isinstance(prep.numpy_lapack_is_64bit(), bool)
+    monkeypatch.setattr(prep, "LAPACK_32BIT_MAX_N", 10)
+    for is_64 in (True, False):                                          # numpy's routine, then scipy's
+        monkeypatch.setattr(prep, "numpy_lapack_is_64bit", lambda value=is_64: value)
+        w, v = prep.dense_eigh(A.clone())
+        np.testing.assert_allclose(w.numpy(), w0.numpy(), atol=1e-10)
+        np.testing.assert_allclose(np.abs(v.numpy().T @ v0.numpy()), np.eye(40), atol=1e-8)

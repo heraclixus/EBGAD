@@ -97,6 +97,39 @@ def largest_component(L_sparse: torch.Tensor, n: int) -> int:
     return int(np.bincount(labels).max())
 
 
+LAPACK_32BIT_MAX_N = 32_766   # syevd needs a workspace of 1 + 6n + 2n^2 numbers; above this it overflows 32 bits
+
+
+def numpy_lapack_is_64bit() -> bool:
+    """Whether numpy is linked against a LAPACK with 64-bit integers (the wheels from PyPI are)."""
+    try:
+        text = str(np.show_config(mode="dicts")["Build Dependencies"]["lapack"]).lower()
+    except Exception:
+        return False
+    return "use64bitint" in text or "ilp64" in text
+
+
+def dense_eigh(L_dense: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Eigenpairs of a dense symmetric matrix, also above 32,766 rows.
+
+    torch.linalg.eigh calls LAPACK's syevd through a 32-bit interface, and its workspace no longer fits once
+    n exceeds 32,766: the call then fails without a usable message. numpy runs the same routine with 64-bit
+    integers when its LAPACK was built that way; otherwise scipy's driver "evr" is used, which needs only O(n)
+    workspace but can take many hours on a graph with large groups of equal eigenvalues.
+    """
+    n = int(L_dense.shape[-1])
+    if n <= LAPACK_32BIT_MAX_N:
+        return torch.linalg.eigh(L_dense)
+    if numpy_lapack_is_64bit():
+        w, v = np.linalg.eigh(L_dense.numpy())
+    else:
+        import scipy.linalg
+        print(f"  note: numpy's LAPACK has 32-bit integers; using scipy's 'evr' driver for the {n} x {n} "
+              f"eigendecomposition (slow when many eigenvalues coincide)", flush=True)
+        w, v = scipy.linalg.eigh(L_dense.numpy(), driver="evr", overwrite_a=True, check_finite=False)
+    return torch.from_numpy(w), torch.from_numpy(v)
+
+
 def auto_truncation(n: int) -> Optional[int]:
     """Paper's auto-k rule (SOCTrainer._setup)."""
     if n >= 1_000_000:
@@ -321,7 +354,7 @@ def compute_spectrum(
                 lam, V = (torch.from_numpy(bd[0]), torch.from_numpy(bd[1]))
             else:
                 L_dense = compute_laplacian(edge_index, n, variant="sym", **ew).double()
-                lam, V = torch.linalg.eigh(L_dense)
+                lam, V = dense_eigh(L_dense)
                 del L_dense
         else:
             ge = GraphEigenTruncated(edge_index, n, k=k_eff, variant="sym", seed=seed, **ew)
@@ -332,7 +365,7 @@ def compute_spectrum(
             lam, V = (torch.from_numpy(bd[0]), torch.from_numpy(bd[1]))
         elif dense or affinity_blocks:
             L_dense = compute_affinity_refined_laplacian(edge_index, x, n, variant="sym", **ew).double()
-            lam, V = torch.linalg.eigh(L_dense)
+            lam, V = dense_eigh(L_dense)
             del L_dense
         else:
             ge = GraphEigenTruncated.from_sparse_laplacian(
