@@ -361,7 +361,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "final score, and report every metric on the other nodes (ebgad/labels.py, docs/partial_labels.md)")
     ap.add_argument("--label-seed", type=int, default=0, help="seed of the random share")
     ap.add_argument("--label-features", action="store_true",
-                    help="also offer a model on the bank and the node features as a candidate")
+                    help="also offer two models that see the node features: a logistic regression on the bank and "
+                         "the features, and a random forest on the bank, the features and their neighbor means")
     ap.add_argument("--label-alpha", type=float, default=0.05, help="level of the test that lets labels override the label-free selection")
     ap.add_argument("--label-min", type=int, default=LABEL_MIN,
                     help="labeled anomalies, and labeled normal nodes, needed before any override")
@@ -421,6 +422,7 @@ def main(argv=None):
         labeled_nodes, y_lab = reveal_labels(y, args.label_frac, seed=args.label_seed)
         out = use_labels(dict(scores), res["selected"], labeled_nodes, y_lab,
                          features=prep.x if args.label_features else None,
+                         edge_index=data.edge_index.cpu().numpy() if args.label_features else None,
                          alpha=args.label_alpha, min_labeled=args.label_min, seed=args.seed)
         held = mask.copy()
         held[labeled_nodes] = False

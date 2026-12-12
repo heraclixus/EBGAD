@@ -10,7 +10,8 @@ from sklearn.metrics import roc_auc_score
 
 from conftest import ROOT
 
-from ebgad.labels import auc_components, paired_auc_difference, reveal_labels, stacked_scores, use_labels
+from ebgad.labels import (auc_components, forest_scores, neighbor_means, paired_auc_difference, reveal_labels,
+                          stacked_scores, use_labels)
 
 
 def toy(n=3000, rate=0.05, seed=0):
@@ -154,6 +155,55 @@ def test_features_candidate():
     out = use_labels(pool, "noise", idx, lab, features=features)
     assert out.switched and out.choice == "stack+features"
     assert heldout_auc(y, out.score, idx) > 0.95
+
+
+def test_neighbor_means():
+    x = np.array([[1.0, 0.0], [3.0, 2.0], [5.0, 4.0], [7.0, 6.0]])
+    edges = np.array([[0, 1, 1], [1, 2, 0]])                 # 0-1 stored twice (both directions), 1-2 once; 3 alone
+    out = neighbor_means(x, edges)
+    assert out.shape == (4, 4)
+    np.testing.assert_allclose(out[:, :2], [[3.0, 2.0], [3.0, 2.0], [3.0, 2.0], [0.0, 0.0]])
+    np.testing.assert_allclose(out[:, 2:], [[3.0, 2.0], [3.0, 2.0], [3.0, 2.0], [0.0, 0.0]])
+
+
+def neighbor_signal(n=2500, rate=0.05, seed=7):
+    """Anomalies whose own features are noise and whose neighbors carry the signal."""
+    rng = np.random.default_rng(seed)
+    y = (rng.random(n) < rate).astype(int)
+    nbrs = rng.integers(0, n, size=(n, 3))
+    edges = np.array([np.repeat(np.arange(n), 3), nbrs.ravel()])
+    x = rng.standard_normal((n, 4))
+    for a in np.where(y == 1)[0]:
+        x[nbrs[a], 0] += 4.0
+    return y, x, edges
+
+
+def test_forest_candidate_reads_the_neighbors():
+    y, x, edges = neighbor_signal()
+    rng = np.random.default_rng(8)
+    pool = {"noise": rng.standard_normal(len(y)), "noise2": rng.standard_normal(len(y))}
+    idx, lab = labeled_sample(y, 50, 800)
+    out = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges)
+    assert {c.name for c in out.candidates} == {"stack", "stack+features", "forest"}
+    assert out.switched and out.choice == "forest" and "forest" in out.extras
+    assert heldout_auc(y, out.score, idx) > 0.8 > heldout_auc(y, out.extras["stack+features"], idx)
+    again = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, n_jobs=2)
+    np.testing.assert_array_equal(again.score, out.score)                   # does not depend on the jobs
+    # without the edges, or with forest=False, the candidate is not offered
+    for kw in ({}, {"edge_index": edges, "forest": False}):
+        names = {c.name for c in use_labels(pool, "noise", idx, lab, features=x, **kw).candidates}
+        assert names == {"stack", "stack+features"}
+
+
+def test_forest_scores_cross_validation():
+    y, x, edges = neighbor_signal()
+    X = np.column_stack([x, neighbor_means(x, edges)])
+    idx, lab = labeled_sample(y, 40, 400)
+    full, oof = forest_scores(X, idx, lab)
+    assert full.shape == (len(y),) and oof.shape == (len(idx),)
+    assert roc_auc_score(lab, oof) > 0.8 and 0.0 <= full.min() and full.max() <= 1.0
+    _, none = forest_scores(X, idx[[0, 1, 40, 41, 42]], lab[[0, 1, 40, 41, 42]])
+    assert none is None
 
 
 def test_stacked_scores_cross_validation():

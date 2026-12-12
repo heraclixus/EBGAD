@@ -1,12 +1,14 @@
 """Using a few labels.
 
 The pipeline is label-free: it ends with a bank of scores and one selected score. When some nodes are labeled
-(1 anomaly, 0 normal), the labels are used to fit one alternative, and as evidence in the choice between it and
+(1 anomaly, 0 normal), the labels are used to fit alternatives, and as evidence in the choice between them and
 the label-free selection:
 
     the default        the score the label-free selection picked
     stack              a logistic regression on the ranks of the whole bank, fitted on the labeled nodes
-    stack+features     the same with the node features added (optional)
+    stack+features     the same with the node features added (when ``features`` is given)
+    forest             a random forest (scikit-learn's defaults) on the ranks of the bank, the node features and
+                       their one- and two-hop neighbor means (when ``features`` and ``edge_index`` are given)
 
 The rule ("override only on strong evidence"). The default is kept unless the labeled nodes hold at least
 ``min_labeled`` anomalies and ``min_labeled`` normal nodes and the alternative has a cross-validated AUROC on
@@ -127,6 +129,54 @@ def _fit_logistic(X: np.ndarray, y: np.ndarray):
     return model
 
 
+def neighbor_means(x: np.ndarray, edge_index) -> np.ndarray:
+    """One- and two-hop neighbor means of the node features, side by side: (n, 2 d).
+
+    The graph is read as undirected and unweighted; a node without neighbors gets zeros. No parameter is fitted.
+    """
+    import scipy.sparse as sp
+    x = np.asarray(x, dtype=np.float64)
+    n = x.shape[0]
+    ei = np.asarray(edge_index)
+    A = sp.coo_matrix((np.ones(ei.shape[1]), (ei[0], ei[1])), shape=(n, n)).tocsr()
+    A = ((A + A.T) > 0).astype(np.float64)
+    deg = np.asarray(A.sum(axis=1)).ravel()
+    P = sp.diags(1.0 / np.maximum(deg, 1.0)) @ A
+    h1 = P @ x
+    return np.column_stack([h1, P @ h1])
+
+
+def _forest_proba(X: np.ndarray, rows: np.ndarray, y_rows: np.ndarray, predict: np.ndarray, seed: int, n_jobs):
+    """Anomaly probability of the nodes ``predict`` from a default random forest fitted on ``rows``."""
+    from sklearn.ensemble import RandomForestClassifier
+    if len(np.unique(y_rows)) < 2:
+        return np.zeros(len(predict))
+    model = RandomForestClassifier(random_state=seed, n_jobs=n_jobs)
+    model.fit(X[rows], y_rows)
+    out = np.empty(len(predict))
+    for start in range(0, len(predict), 500_000):          # bounded memory on graphs with millions of nodes
+        block = predict[start:start + 500_000]
+        out[start:start + len(block)] = model.predict_proba(X[block])[:, 1]
+    return out
+
+
+def forest_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0,
+                  n_jobs=None):
+    """Random forest on the rows ``labeled`` of X, in the form of ``stacked_scores``.
+
+    Returns (scores of all nodes from the fit on every labeled node, cross-validated scores of the labeled
+    nodes). The second is None when a class has fewer members than folds.
+    """
+    from sklearn.model_selection import StratifiedKFold
+    full = _forest_proba(X, labeled, y_labeled, np.arange(X.shape[0]), seed, n_jobs)
+    if min(int((y_labeled == 1).sum()), int((y_labeled == 0).sum())) < max(folds, 2):
+        return full, None
+    oof = np.zeros(len(y_labeled))
+    for train, test in StratifiedKFold(folds, shuffle=True, random_state=seed).split(labeled, y_labeled):
+        oof[test] = _forest_proba(X, labeled[train], y_labeled[train], labeled[test], seed, n_jobs)
+    return full, oof
+
+
 def stacked_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0):
     """Logistic regression on the rows ``labeled`` of X.
 
@@ -157,6 +207,9 @@ def use_labels(
     members: bool = False,
     folds: int = 5,
     seed: int = 0,
+    edge_index=None,
+    forest: bool = True,
+    n_jobs=None,
 ) -> LabelResult:
     """Choose the final score given a few labeled nodes; see the module docstring for the rule.
 
@@ -164,9 +217,12 @@ def use_labels(
     default     name of the label-free selection
     labeled     indices of the labeled nodes; y_labeled their labels (1 anomaly, 0 normal)
     features    optional (n, d) node features for the "stack+features" candidate
+    edge_index  optional (2, E) edges; with ``features`` it adds the "forest" candidate (``forest=False`` leaves
+                it out), which also sees the neighbor means of the features
     alpha       level of the one-sided bound, before the Bonferroni correction
     min_labeled minimum number of labeled anomalies, and of labeled normal nodes, for any override
     members     also consider every other bank member, in either direction (``allow_flip``), as an alternative
+    n_jobs      parallel jobs of the forest (the result does not depend on it)
     """
     if default not in scores:
         raise KeyError(f"default score {default!r} is not in the bank")
@@ -213,8 +269,14 @@ def use_labels(
         designs = {"stack": _ranks01(S)}
         if features is not None:
             designs["stack+features"] = np.column_stack([designs["stack"], _standardize(features)])
-        for tag, X in designs.items():
-            full, oof = stacked_scores(X, labeled, y_labeled, folds=max(2, min(folds, m, n)), seed=seed)
+        fitted = {tag: stacked_scores(X, labeled, y_labeled, folds=max(2, min(folds, m, n)), seed=seed)
+                  for tag, X in designs.items()}
+        if forest and features is not None and edge_index is not None:
+            feats = np.asarray(features, dtype=np.float64)
+            X_forest = np.column_stack([designs["stack"], feats, neighbor_means(feats, edge_index)])
+            fitted["forest"] = forest_scores(X_forest, labeled, y_labeled, folds=max(2, min(folds, m, n)), seed=seed,
+                                             n_jobs=n_jobs)
+        for tag, (full, oof) in fitted.items():
             extras[tag] = full
             if oof is not None:
                 _, o10, o01 = auc_components(oof, y_labeled)
