@@ -13,7 +13,7 @@ to reach its observed features. No neural network is trained, and labels are use
 
 | Path | Content |
 |---|---|
-| `ebgad/` | The EB-GAD package: spectrum and template (`prep`), empirical-Bayes fit (`fit`), transport score bank (`scores`), exact per-node null distributions (`nulls`), label-free selection (`select`, `twogroups`), hierarchical scale prior and marginal surprise (`hier`, `surprise`). |
+| `ebgad/` | The EB-GAD package: spectrum and template (`prep`), empirical-Bayes fit (`fit`, and `wholefit` for graphs whose spectrum is truncated), transport score bank (`scores`), exact per-node null distributions (`nulls`), label-free selection (`select`, `twogroups`), hierarchical scale prior and marginal surprise (`hier`, `surprise`). |
 | `docs/selection.md` | Which score a run reports when there are no labels, and what each choice gives on the benchmarks. |
 | `docs/benchmarks/` | Result files of the benchmark runs behind the tables in `docs/`: label-free, with edge weights, with a few labels. |
 | `run_ebgad.py` | Entry point of the package: load, preprocess, fit, score, select, report. |
@@ -21,7 +21,8 @@ to reach its observed features. No neural network is trained, and labels are use
 | `baselines/` | Runners for the baselines. Third-party code is not redistributed, see `baselines/README.md`. |
 | `ebgad/ebsmooth.py`, `ebgad/edgeleg.py`, `docs/ebsmooth.md` | Matrix-free EB smoothing (no eigendecomposition, exact null) and the edge statistic. |
 | `docs/weighted_graphs.md` | Graphs with edge weights: how to give them and what they change. |
-| `ebgad/labels.py`, `docs/partial_labels.md` | Using a few labels: the labels choose between the label-free score and a model fitted on them, and override only on strong evidence. |
+| `docs/large_graphs.md` | Above 20,000 nodes: what a truncated spectrum changes, the fit over the whole spectrum, and `--k full` on large graphs. |
+| `ebgad/labels.py`, `docs/partial_labels.md` | Using a few labels: the labels choose between the label-free score and models fitted on them, with a check on the labeled nodes before anything is replaced. |
 | `ebgad/experiments/` | Diagnostics, gates and runners for the package, indexed in its README. |
 | `tools/` | Dataset converters, and `edge_stats.py`: what weight information a graph holds. |
 | `tests/` | Tests on small synthetic graphs, with the reference outputs they must reproduce. |
@@ -63,8 +64,12 @@ thousand nodes the first run computes the full spectrum and caches it under `cac
 several minutes.
 
 The selected score is `EQ`, the mean percentile rank of the equilibrium energy `J*` and the equilibrium ratio
-`R`; `--select NAME` reports another score of the run. `docs/selection.md` explains the choice and shows what it
-gives on the benchmark graphs.
+`R`; `--select NAME` reports another score of the run, and `--select grid` the same combination averaged over
+every bandwidth of the grid. `docs/selection.md` explains the choice and shows what each gives on the benchmark
+graphs.
+
+Above 20,000 nodes only the lowest eigenmodes are computed. The model is still fitted by the likelihood over the
+whole spectrum, which needs no further eigenvectors (`docs/large_graphs.md`).
 
 The defaults of `run_ebgad.py` are those of the package, not the per-dataset configurations of the paper: the
 numbers of the paper come from the scripts at the `neurips2026` tag.
@@ -118,17 +123,20 @@ numeric weights) and the results with derived weights on all of them.
 ## A few labels
 
 The pipeline needs no labels. When some nodes are labeled, `--label-frac` uses them: a logistic regression over
-the bank of scores is fitted on the labeled nodes, and it replaces the label-free selection only if it is
-significantly better on them (cross-validated AUROC, paired test). With too few labels nothing changes.
+the bank of scores is fitted on the labeled nodes, and it replaces the label-free selection when its
+cross-validated AUROC on them is better (paired comparison on the same nodes). With fewer than five labeled
+anomalies nothing changes.
 
 ```bash
 python run_ebgad.py --dataset weibo --pca 64 --label-frac 0.05      # label 5% of the nodes at random, evaluate on the rest
 python run_ebgad.py --dataset my_graph.npz --label-frac 1           # use every label stored in the file (y = 1, 0; -1 unknown)
 ```
 
-`--label-features` also offers a model on the scores and the node features. The final score is written as
-`LABELS` beside the label-free scores. `docs/partial_labels.md` has the rule and the measurements on every
-benchmark graph, from 0.5% to 20% of the nodes labeled.
+`--label-features` also offers two models that see the node features: a logistic regression on the scores and
+the features, and a random forest on the scores, the features and their neighbor means. `--label-alpha 0.05`
+asks for strong evidence before anything is replaced. The final score is written as `LABELS` beside the
+label-free scores. `docs/partial_labels.md` has the rule and the measurements on every benchmark graph, from
+0.5% to 20% of the nodes labeled, next to a plain random forest that uses none of the scores.
 
 ## Tests
 
@@ -139,7 +147,8 @@ pytest
 
 The tests run the pipeline on the two synthetic graphs of `tests/fixtures` and compare every score with the
 reference outputs stored beside them, so a change that moves a number is noticed. They also cover the weighted
-operators, the count of the Laplacian nullspace, the selection and the use of labels. They take a minute or two.
+operators, the count of the Laplacian nullspace, the fit of truncated spectra, the selection and the use of
+labels. They take a minute or two.
 
 ## Baselines
 
