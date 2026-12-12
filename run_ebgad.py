@@ -133,7 +133,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
                        pca=args.pca, k=k_arg, subspace=args.subspace, seed=args.seed,
                        cache_dir=args.cache_dir, pca_order=args.pca_order,
                        _spectrum_cache=spectrum_cache, force_full=force_full,
-                       edge_weight=edge_weight, weight_reduce=weight_reduce)
+                       edge_weight=edge_weight, weight_reduce=weight_reduce,
+                       fit="modes" if use_jac else args.fit)     # the x-likelihood has its Jacobian on the computed modes
         fit = fit_prepared(prep, kappas=parse_list(args.kappas))
         fits.append(fit)
         key = fit.ml_jac if use_jac else fit.ml
@@ -142,7 +143,8 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         del prep
         if verbose:
             print(f"  gamma={g:g}: rho={fit.rho:.3f} kappa={fit.kappa:g} ml={fit.ml:.1f} "
-                  f"ml_jac={fit.ml_jac:.1f}  [k={best_prep.k}, d={best_prep.d}]", flush=True)
+                  f"ml_jac={fit.ml_jac:.1f}  [k={best_prep.k}, d={best_prep.d}"
+                  + (", likelihood over the whole spectrum" if fit.basis == "whole" else "") + "]", flush=True)
     fit = select_gamma(fits, use_jacobian=use_jac)
     prep = best_prep
     q = fit.q
@@ -262,6 +264,7 @@ def run_once(name, data, args, spectrum_cache, verbose=True):
         "modes_computed": prep.k_computed, "null_modes": prep.n_null, "degenerate": prep.degenerate,
         "gamma": fit.gamma, "rho": fit.rho, "kappa": fit.kappa, "ml": fit.ml, "ml_jac": fit.ml_jac,
         "gammas": [float(g) for g in gammas], "jacobian": use_jac,
+        "fit": fit.basis,
         "gamma_profile": [f.as_dict() for f in fits],
         "template": args.template, "graph": args.graph, "pca": args.pca,
         "subspace": args.subspace, "start": args.start, "rough": args.rough, "bank": args.bank,
@@ -299,6 +302,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--pca-order", default="code", choices=["code", "paper"])
     ap.add_argument("--k", default=None, help="truncation k; default = paper auto rule; 'full' forces the full spectrum "
                     "(block-diagonal per connected component when components are small, e.g. YelpChi's 7,308 components)")
+    ap.add_argument("--fit", default="whole", choices=["whole", "modes"],
+                    help="with a truncated spectrum (20,000 nodes and more): fit rho, kappa and the bandwidth by the "
+                         "likelihood over the whole spectrum, which needs no more eigenvectors (default), or over "
+                         "the computed modes only, as in the paper's code. With a full spectrum the two are the same. "
+                         "The x-likelihood (--jacobian on, unit templates) always uses the computed modes")
     ap.add_argument("--subspace", default="drop_nullspace", choices=["legacy", "drop_nullspace"])
     ap.add_argument("--start", default="template", choices=["template", "origin"])
     ap.add_argument("--rough", default="isotropic", choices=["isotropic", "drop"])

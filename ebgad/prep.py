@@ -175,6 +175,8 @@ class Spectrum:
     k: int
     truncated: bool
     n_null: int = 0            # how many of the computed modes (the first ones) span the Laplacian nullspace
+    cache_path: Optional[str] = None   # file of the cached eigenpairs, if any (the quadrature of wholefit.py sits beside it)
+    edgeless: Optional[np.ndarray] = None   # nodes whose diagonal is 1 in the decomposed matrix and 0 in L_sparse
 
 
 def null_dimension(L_sparse: torch.Tensor, n: int, graph: str, dense: bool, self_loop: np.ndarray) -> int:
@@ -203,6 +205,17 @@ def null_dimension(L_sparse: torch.Tensor, n: int, graph: str, dense: bool, self
     else:
         null_single = single & (self_loop | (not dense))
     return int((sizes > 1).sum() + null_single.sum())
+
+
+def edgeless_nodes(L_sparse: torch.Tensor, n: int, self_loop: np.ndarray) -> np.ndarray:
+    """Nodes without any edge. The dense Laplacian of the input graph has 1 on their diagonal, the sparse one 0."""
+    L = L_sparse.coalesce()
+    idx = L.indices().numpy()
+    vals = L.values().numpy()
+    off = (idx[0] != idx[1]) & (vals != 0)
+    linked = np.zeros(n, dtype=bool)
+    linked[idx[0][off]] = True
+    return np.where(~linked & ~self_loop)[0]
 
 
 def modeled_mask(spec: "Spectrum", mode: str) -> np.ndarray:
@@ -330,6 +343,7 @@ def compute_spectrum(
     self_loop = np.zeros(n, dtype=bool)
     self_loop[edge_index[0][loops].cpu().numpy()] = True
     n_null = null_dimension(L_sparse, n, graph, dense, self_loop)
+    edgeless = edgeless_nodes(L_sparse, n, self_loop) if (graph == "original" and dense) else None
     key = None
     if cache_dir:
         os.makedirs(cache_dir, exist_ok=True)
@@ -342,7 +356,7 @@ def compute_spectrum(
     if key and os.path.exists(key):
         z = np.load(key)
         return Spectrum(z["lam"], z["V"], L_sparse, graph, int(z["V"].shape[1]), truncated,
-                        min(n_null, int(z["V"].shape[1])))
+                        min(n_null, int(z["V"].shape[1])), cache_path=key, edgeless=edgeless)
 
     # Dense paths run eigh in float64 (the paper's SOCTrainer path used float32,
     # which leaves ~1e-3 eigenvector error; exact nulls and the permutation
@@ -381,7 +395,8 @@ def compute_spectrum(
     lam_np, V_np = lam_np[order], V_np[:, order]
     if key:
         np.savez(key, lam=lam_np, V=V_np)
-    return Spectrum(lam_np, V_np, L_sparse, graph, int(V_np.shape[1]), truncated, min(n_null, int(V_np.shape[1])))
+    return Spectrum(lam_np, V_np, L_sparse, graph, int(V_np.shape[1]), truncated, min(n_null, int(V_np.shape[1])),
+                    cache_path=key, edgeless=edgeless)
 
 
 def rayleigh_ritz_refine(L_sparse: torch.Tensor, V: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -427,6 +442,7 @@ class Prepared:
     edge_index: torch.Tensor
     k_computed: int = 0       # eigenpairs computed, before the nullspace is left out
     n_null: int = 0           # how many of them span the Laplacian nullspace
+    whole: Optional[object] = None   # wholefit.WholeSpectrum of a truncated run: the likelihood sums over every mode
 
     @property
     def degenerate(self) -> bool:
@@ -453,12 +469,20 @@ def prepare(
     force_full: bool = False,
     edge_weight: Optional[torch.Tensor] = None,
     weight_reduce: str = "max",
+    fit: str = "whole",
 ) -> Prepared:
     """Build the residual field for one template bandwidth gamma.
 
     ``edge_weight`` (one nonnegative weight per column of ``data.edge_index``) makes the graph weighted; see
     ``resolve_edge_weights`` for the choices of the entry points.
+
+    ``fit`` matters for a truncated spectrum only. "whole" also prepares the likelihood sums over every mode
+    (``wholefit.py``), so that the fit is the one the full spectrum would give; "modes" leaves the fit to the
+    computed modes, as in the paper's code. The residual field and the modes that the scores use are the same
+    either way. The whole-spectrum sums are prepared for the template "low" with the nullspace left out.
     """
+    if fit not in ("whole", "modes"):
+        raise ValueError(f"fit must be 'whole' or 'modes', got {fit!r}")
     x = preprocess_features(data.x, data.edge_index, pca=pca, pca_order=pca_order)
     n, d = x.shape
     edge_index = data.edge_index
@@ -508,13 +532,20 @@ def prepare(
     delta_perp_sq = np.maximum((delta ** 2).sum(axis=1) - proj_sq, 0.0)
     L_diag = _sparse_diag(spec.L_sparse).numpy().astype(np.float64)
 
+    whole = None
+    k_all, n_null = len(spec.lam), int(spec.n_null)
+    nullspace_left_out = n_null < k_all and bool(np.array_equal(keep.numpy(), np.arange(k_all) >= n_null))
+    if fit == "whole" and spec.truncated and template == "low" and nullspace_left_out:
+        from .wholefit import whole_spectrum_terms
+        whole = whole_spectrum_terms(spec, x_np, float(gamma), verbose=True)
+
     return Prepared(
         name=name, gamma=float(gamma), template=template, graph=graph, subspace=subspace,
         n=int(n), d=int(d), k=int(V_mod.shape[1]), truncated=bool(spec.truncated),
         x=x_np, m=m_np, delta=delta, lam=lam_mod, V=V_mod, Xi=Xi, M_hat=M_hat, S=S,
         lev=lev, delta_perp_sq=delta_perp_sq,
         L_sparse=spec.L_sparse, L_diag=L_diag, edge_index=edge_index,
-        k_computed=int(spec.V.shape[1]), n_null=int(spec.n_null),
+        k_computed=int(spec.V.shape[1]), n_null=int(spec.n_null), whole=whole,
     )
 
 

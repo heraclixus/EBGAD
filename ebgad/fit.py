@@ -1,6 +1,11 @@
 """Empirical-Bayes fits: (rho, kappa) per gamma, gamma by the x-likelihood,
 and optionally the horizon Gamma.
 
+Truncated spectra. Above 20,000 nodes only the lowest modes are computed. The likelihood is then evaluated over
+every mode all the same (``wholefit.py``): the fit of a truncated run is the fit of the full model, and the
+computed modes only serve the scores. ``prepare(..., fit="modes")`` gives the earlier behavior, the likelihood
+of the computed modes alone.
+
 Stationary fit (Algorithm 1 of the paper): for each template gamma and each
 kappa on the fixed grid, rho is solved by clamped Newton (concave in rho,
 Remark 1), the boundaries rho in {0, 1} are compared, and the best (rho,
@@ -21,7 +26,7 @@ jointly over (rho, kappa, Gamma) and reports the gain over Gamma = inf.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 from scipy.optimize import minimize_scalar
@@ -65,10 +70,15 @@ class Fit:
     ml_jac: float      # ml + log|det T_gamma|: marginal log-likelihood of x
     gamma: float
     q: np.ndarray      # (k,) fitted precision eigenvalues
+    basis: str = "modes"                 # "whole": likelihood over every mode (wholefit.py); "modes": computed modes
+    modes_fit: Optional[Dict] = None     # with basis "whole": what the computed modes alone would have fitted
 
     def as_dict(self) -> Dict:
-        return {"rho": self.rho, "kappa": self.kappa, "ml": self.ml,
-                "ml_jac": self.ml_jac, "gamma": self.gamma}
+        out = {"rho": self.rho, "kappa": self.kappa, "ml": self.ml,
+               "ml_jac": self.ml_jac, "gamma": self.gamma, "basis": self.basis}
+        if self.modes_fit is not None:
+            out["modes_fit"] = self.modes_fit
+        return out
 
 
 def fit_rho_kappa(
@@ -89,9 +99,21 @@ def fit_rho_kappa(
 
 
 def fit_prepared(prep, kappas: Sequence[float] = PAPER_KAPPAS) -> Fit:
-    best = fit_rho_kappa(prep.S, prep.lam, prep.n, prep.d, kappas)
+    """(rho, kappa) of one bandwidth.
+
+    With a full spectrum, or when ``prep.whole`` is absent, the likelihood is the sum over the computed modes.
+    A truncated run prepared with ``fit="whole"`` carries the sums over every mode, and is fitted on those.
+    """
+    modes = fit_rho_kappa(prep.S, prep.lam, prep.n, prep.d, kappas)
+    whole = getattr(prep, "whole", None)
+    if whole is None:
+        return Fit(rho=modes["rho"], kappa=modes["kappa"], ml=modes["ml"],
+                   ml_jac=modes["ml"] + log_jacobian(prep), gamma=prep.gamma, q=modes["q"])
+    from .wholefit import fit_whole
+    best = fit_whole(whole, prep.lam, prep.d, kappas)
     return Fit(rho=best["rho"], kappa=best["kappa"], ml=best["ml"],
-               ml_jac=best["ml"] + log_jacobian(prep), gamma=prep.gamma, q=best["q"])
+               ml_jac=best["ml"] + log_jacobian(prep), gamma=prep.gamma, q=best["q"], basis="whole",
+               modes_fit={"rho": modes["rho"], "kappa": modes["kappa"], "ml": modes["ml"]})
 
 
 def select_gamma(fits: Sequence[Fit], use_jacobian: bool = False) -> Fit:
