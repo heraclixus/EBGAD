@@ -40,7 +40,7 @@ from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
 from ebgad.select import (EQUILIBRIUM, GRID_AVERAGE, GRID_TAG, equilibrium_score, grid_average_score,
                           resolve_selection, scan_score, select)
 from ebgad.graphstats import compute_graph_stats, density_adjusted_template_gammas
-from ebgad.labels import LABEL_MIN, reveal_labels, use_labels
+from ebgad.labels import LABEL_ALPHA, LABEL_MIN, reveal_labels, use_labels
 
 
 def parse_list(text, cast=float):
@@ -363,7 +363,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--label-features", action="store_true",
                     help="also offer two models that see the node features: a logistic regression on the bank and "
                          "the features, and a random forest on the bank, the features and their neighbor means")
-    ap.add_argument("--label-alpha", type=float, default=0.05, help="level of the test that lets labels override the label-free selection")
+    ap.add_argument("--label-alpha", type=float, default=LABEL_ALPHA,
+                    help="level of the bound a fitted model has to clear before it replaces the label-free selection: "
+                         "0.5 (default) replaces it when the cross-validated estimate is better, 0.05 only on strong evidence")
     ap.add_argument("--label-min", type=int, default=LABEL_MIN,
                     help="labeled anomalies, and labeled normal nodes, needed before any override")
     ap.add_argument("--cache-dir", default="cache/ebgad")

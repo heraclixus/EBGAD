@@ -10,22 +10,27 @@ the label-free selection:
     forest             a random forest (scikit-learn's defaults) on the ranks of the bank, the node features and
                        their one- and two-hop neighbor means (when ``features`` and ``edge_index`` are given)
 
-The rule ("override only on strong evidence"). The default is kept unless the labeled nodes hold at least
-``min_labeled`` anomalies and ``min_labeled`` normal nodes and the alternative has a cross-validated AUROC on
-them that exceeds the default's by a margin whose one-sided lower confidence bound is positive. The bound uses
-the paired DeLong variance of the AUROC difference (both scores are evaluated on the same nodes) and a Student-t
-quantile with min(anomalies, normals) - 1 degrees of freedom, with a Bonferroni correction when there is more
-than one alternative. The stacked model is judged on its out-of-fold predictions, so on nodes it was not fitted
-on; if it wins, it is refitted on every labeled node.
+The rule. The default is kept unless the labeled nodes hold at least ``min_labeled`` anomalies and
+``min_labeled`` normal nodes and an alternative has a cross-validated AUROC on them that exceeds the default's
+by a margin whose one-sided lower confidence bound at level ``alpha`` is positive. The bound uses the paired
+DeLong variance of the AUROC difference (both scores are evaluated on the same nodes) and a Student-t quantile
+with min(anomalies, normals) - 1 degrees of freedom, with a Bonferroni correction when there is more than one
+alternative. Every alternative is judged on its out-of-fold predictions, so on nodes it was not fitted on; the
+one that wins is refitted on every labeled node.
 
-Why a guard: with a handful of labeled anomalies a fitted model is mostly noise, and where the label-free
-selection is already good, using the labels without a test makes things worse. With the guard, few labels change
-nothing and many labels are used (docs/partial_labels.md has the measurements). ``alpha`` sets how much evidence
-is asked for: 0.05 by default, and 0.5 simply takes whichever of the two has the better AUROC on the labeled
-nodes.
+The evidence bar. ``alpha = 0.5`` is the default: with one alternative the default is replaced as soon as the
+out-of-fold estimate is better, with three the estimate has to be ahead by about one standard error. In the
+studies of docs/partial_labels.md this is where the labels help most at small budgets while the result stays
+at or above the label-free score on average, on every graph and at every label share measured.
+``alpha = 0.05`` is the strict reading, "override only on strong evidence": a false replacement then has about
+the probability of the level, and fewer labels are used (a 5% test cannot pass with a handful of labeled
+anomalies, whatever its form). Use it when a replacement must be defensible on its own.
+
+Why a rule at all: with a handful of labeled anomalies a fitted model is mostly noise, and where the label-free
+selection is already good, using the labels without any check makes things worse (docs/partial_labels.md).
 
 ``members=True`` adds every other bank member, read upward or downward ("-name"), to the alternatives. A member
-keeps its closed-form null distribution, which a stacked model does not have, at the price of a correction over
+keeps its closed-form null distribution, which a fitted model does not have, at the price of a correction over
 many more candidates.
 
 ``use_labels`` is the entry point; ``run_ebgad.py --label-frac`` calls it.
@@ -39,7 +44,8 @@ import numpy as np
 from scipy.stats import rankdata, t as student_t
 
 
-LABEL_MIN = 5    # labeled anomalies, and labeled normal nodes, needed before labels may override the default
+LABEL_MIN = 5      # labeled anomalies, and labeled normal nodes, needed before labels may override the default
+LABEL_ALPHA = 0.5  # level of the one-sided bound an alternative has to clear (0.05: only on strong evidence)
 
 
 def auc_components(S: np.ndarray, y: np.ndarray):
@@ -200,7 +206,7 @@ def use_labels(
     labeled: Sequence[int],
     y_labeled: Sequence[int],
     features: Optional[np.ndarray] = None,
-    alpha: float = 0.05,
+    alpha: float = LABEL_ALPHA,
     min_labeled: int = LABEL_MIN,
     allow_flip: bool = True,
     stack: bool = True,
@@ -219,7 +225,7 @@ def use_labels(
     features    optional (n, d) node features for the "stack+features" candidate
     edge_index  optional (2, E) edges; with ``features`` it adds the "forest" candidate (``forest=False`` leaves
                 it out), which also sees the neighbor means of the features
-    alpha       level of the one-sided bound, before the Bonferroni correction
+    alpha       level of the one-sided bound, before the Bonferroni correction (0.5 by default, 0.05 = strict)
     min_labeled minimum number of labeled anomalies, and of labeled normal nodes, for any override
     members     also consider every other bank member, in either direction (``allow_flip``), as an alternative
     n_jobs      parallel jobs of the forest (the result does not depend on it)
@@ -293,7 +299,7 @@ def use_labels(
         return result(default, S[:, d], False, "no alternative to the label-free selection was requested",
                       default_auc=float(auc[d]), extras=extras)
 
-    # ---- the guard: one-sided lower bound of the gain over the default, corrected for the number of candidates
+    # ---- the check: one-sided lower bound of the gain over the default, corrected for the number of candidates
     delta, var = paired_auc_difference(c10, c01, V10[:, d], V01[:, d])
     se = np.sqrt(np.maximum(var, 0.0))
     critical = float(student_t.ppf(1.0 - alpha / len(cand_names), df=min(m, n) - 1))
@@ -307,7 +313,8 @@ def use_labels(
                       f"{best.name} beats the label-free selection by {100 * best.delta:.1f} AUROC points on the "
                       f"labeled nodes (lower bound {100 * best.lower:.1f})",
                       default_auc=float(auc[d]), critical=critical, cands=cands, extras=extras)
-    return result(default, S[:, d], False, "no candidate is significantly better than the label-free selection",
+    return result(default, S[:, d], False,
+                  f"no candidate clears the bar against the label-free selection (level {alpha:g})",
                   default_auc=float(auc[d]), critical=critical, cands=cands, extras=extras)
 
 

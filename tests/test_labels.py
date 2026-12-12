@@ -10,8 +10,8 @@ from sklearn.metrics import roc_auc_score
 
 from conftest import ROOT
 
-from ebgad.labels import (auc_components, forest_scores, neighbor_means, paired_auc_difference, reveal_labels,
-                          stacked_scores, use_labels)
+from ebgad.labels import (LABEL_ALPHA, auc_components, forest_scores, neighbor_means, paired_auc_difference,
+                          reveal_labels, stacked_scores, use_labels)
 
 
 def toy(n=3000, rate=0.05, seed=0):
@@ -133,8 +133,8 @@ def test_members_as_alternatives():
     assert "upside_down" in names and "-noise" in names and "noise" not in names
 
 
-def test_a_good_default_is_kept():
-    """Candidates that are no better than the default must not replace it."""
+def test_a_good_default_is_kept_by_the_strict_bar():
+    """At alpha = 0.05, candidates that are no better than the default must not replace it."""
     y, bank = toy()
     rng = np.random.default_rng(5)
     pool = {"good": bank["good"]}
@@ -142,8 +142,28 @@ def test_a_good_default_is_kept():
     switched = 0
     for seed in range(20):
         idx, lab = labeled_sample(y, 15, 300, seed)
-        switched += use_labels(pool, "good", idx, lab).switched
+        switched += use_labels(pool, "good", idx, lab, alpha=0.05).switched
     assert switched <= 1          # the test has level 5 percent
+
+
+def test_default_bar_follows_the_out_of_fold_estimate():
+    """At the default alpha = 0.5 a single alternative replaces the default exactly when its estimate is better."""
+    assert LABEL_ALPHA == 0.5
+    y, bank = toy()
+    rng = np.random.default_rng(5)
+    pool = {"weak": bank["weak"]}
+    pool.update({f"noise{i}": rng.standard_normal(len(y)) for i in range(10)})
+    seen = set()
+    for seed in range(12):
+        idx, lab = labeled_sample(y, 12, 200, seed)
+        out = use_labels(pool, "weak", idx, lab)
+        best = out.candidates[0]
+        assert out.critical == pytest.approx(0.0, abs=1e-12) and best.lower == pytest.approx(best.delta)
+        assert out.switched == (best.delta > 0)
+        strict = use_labels(pool, "weak", idx, lab, alpha=0.05)
+        assert strict.critical > 1.5 and (out.switched or not strict.switched)      # the strict bar never switches alone
+        seen.add(out.switched)
+    assert seen == {True, False}                             # both outcomes occur on this bank
 
 
 def test_features_candidate():
