@@ -12,7 +12,8 @@ anomaly, 0 normal):
 1. A logistic regression on the ranks of the whole bank is fitted on the labeled nodes ("stack"). With
    `--label-features` two more models are fitted: the same regression with the node features added
    ("stack+features"), and a random forest on the ranks of the bank, the node features and their one- and
-   two-hop neighbor means ("forest", scikit-learn's default settings).
+   two-hop neighbor means ("forest", scikit-learn's default settings). With `--label-field` every model also
+   sees the label field (an option, next section).
 2. Each model is scored on the labeled nodes by cross-validation, so on nodes it was not fitted on.
 3. A model replaces the default when its AUROC on the labeled nodes is higher than the default's by a margin
    whose one-sided lower confidence bound, at the level `--label-alpha`, is positive. The bound uses the paired
@@ -24,6 +25,33 @@ The level is 0.5 by default. With one model on offer the default is then replace
 estimate is better; with three, the estimate has to be ahead by about one standard error. `--label-alpha 0.05`
 is the strict bar, "override only on strong evidence". The model that wins is refitted on every labeled node and
 scores all nodes.
+
+## The label field, an option
+
+Where anomalies sit together on the graph, the labels of a node's neighbors say something about the node. The
+model has a form for that. The prior it puts on every feature is a prior for any field on the graph; if the
+labels are taken as noisy observations of an anomaly field, the posterior mean of that field is the model's
+template operator, gamma^2 (gamma^2 I + L)^-1, applied to the indicator of the labeled anomalies. With
+`--label-field` the fitted models get twelve more columns: that field, the same for the labeled normal nodes,
+and the share of the first in their sum, at the bandwidths 0.2, 0.5, 1 and 2, each as a rank over all nodes. The
+graph is read as undirected and unweighted, as for the neighbor means.
+
+A labeled node's own label never enters its own columns. The labeled nodes are split into the folds of step 2,
+and a node of one fold gets the field of the labels of the other folds; an unlabeled node gets the field of all
+labels. In the cross-validation of step 2 the columns of the training nodes leave out the held-out fold as well,
+so the estimate that decides is out-of-fold in the columns too. The operator is linear: it is applied once per
+fold and class (40 sparse solves), and every field needed is a sum.
+
+The field is empty on every connected component that holds no labeled node. When the labels come from one part
+of the graph and the nodes to be scored lie in another, the fitted models would learn columns that are empty
+where they are applied, and the check of step 3 would not notice, because it validates on labeled nodes. The
+field is therefore used only when the unlabeled nodes are reached by labels as the labeled ones are: the share
+of unlabeled nodes in a component without any label may exceed the share of labeled nodes in a component without
+a label of another fold by at most 0.1 (`ebgad.labels.label_reach`). Otherwise the field is left out, and the
+run says so.
+
+The field is off unless it is asked for. What it adds with labels that are a random sample of the nodes, and why
+that is not enough to make it the default, is under "What the label field adds" below.
 
 ## Running it
 
@@ -44,12 +72,15 @@ reading on the nodes that were not labeled).
 | `--label-frac P` | share of the evaluable nodes whose labels are used (1 = all of them) |
 | `--label-seed` | seed of the random share |
 | `--label-features` | also offer the two models that see the node features |
+| `--label-field` | every fitted model also sees the label field (off by default) |
 | `--label-alpha` | level of the bound a model has to clear: 0.5 by default, 0.05 for the strict bar |
 | `--label-min` | labeled anomalies, and labeled normal nodes, needed before anything is replaced (5) |
 
 In Python: `ebgad.labels.use_labels(scores, default, labeled, y_labeled, features=None, edge_index=None)`
 returns the final score, the choice and its reason, the candidates with their bounds, and the unchecked
 readings. Any columns can be passed as `features`; a directed graph's in- and out-degrees, for example.
+`label_field=True` adds the label field (it needs `edge_index`), `field_reach=None` drops its reach condition,
+and `ebgad.labels.LabelField` computes the columns.
 
 ## Measurements
 
@@ -113,11 +144,15 @@ Gain over the label-free selection, mean over the thirteen datasets, with the wo
 | the rule at the strict bar (alpha 0.05) | +4.8 [+0.0] | +6.5 [+0.0] | +9.9 [+0.0] | +13.6 [+0.0] | +15.5 [+0.0] | +16.8 [+3.3] |
 | best member on the labeled nodes, no check | +7.3 [-8.0] | +9.3 [-1.1] | +11.3 [+1.1] | +12.4 [+1.5] | +13.2 [+1.8] | +13.4 [+2.0] |
 | stack, no check | +8.9 [-5.1] | +11.5 [+0.7] | +14.0 [+2.1] | +15.9 [+4.1] | +16.7 [+4.6] | +17.6 [+5.0] |
+| the rule with the label field | +7.4 [+0.0] | +9.7 [-1.2] | +13.5 [+0.0] | +17.7 [+0.0] | +20.0 [+0.0] | +22.5 [+6.7] |
 | the rule with the node features | +7.7 [+0.0] | +11.7 [+0.0] | +15.6 [+0.0] | +19.6 [+0.0] | +21.1 [+0.0] | +22.9 [+6.2] |
 | the rule with the node features at the strict bar | +5.6 [+0.0] | +8.9 [+0.0] | +12.8 [+0.0] | +18.2 [+0.0] | +20.6 [+0.0] | +22.5 [+2.4] |
 | stack+features, no check | +8.3 [-22.9] | +9.4 [-21.6] | +10.2 [-18.8] | +12.3 [-18.2] | +14.6 [-19.5] | +17.0 [-15.8] |
 | forest on bank, features and neighbor means, no check | +11.7 [-2.6] | +14.3 [+0.2] | +16.5 [+1.3] | +19.1 [+5.5] | +21.0 [+8.1] | +22.9 [+11.5] |
 | plain forest on features and neighbor means, no check | +11.7 [-4.3] | +14.4 [-1.2] | +16.5 [+0.1] | +18.6 [+3.6] | +20.4 [+7.5] | +22.2 [+10.4] |
+| the rule with the node features and the label field | +8.1 [+0.0] | +12.3 [+0.0] | +16.4 [+0.0] | +20.7 [+0.0] | +22.8 [+0.0] | +25.7 [+8.6] |
+| the rule with the node features and the label field at the strict bar | +5.6 [+0.0] | +9.2 [+0.0] | +13.5 [+0.0] | +19.4 [+0.0] | +22.3 [+0.0] | +25.4 [+6.7] |
+| forest on bank, features, neighbor means and label field, no check | +12.0 [-2.5] | +14.9 [+0.7] | +17.5 [+1.2] | +20.8 [+5.6] | +23.2 [+9.8] | +25.4 [+12.1] |
 
 Reading the first rows: the default bar is ahead of the strict one by +1.9, +2.6, +2.5, +1.5, +0.7, +0.5 points
 at the six shares, and the difference is largest where few anomalies are labeled, because a 5% test cannot pass
@@ -173,6 +208,81 @@ from the plain one at the six shares. So with node features and labels the label
 point and a small addition; they are not where the accuracy comes from. Where there are no labels, or no
 features worth the name, they are all there is.
 
+### What the label field adds
+
+The same two studies with `--field`, on the same draws. The rule with the label field minus the rule without
+it, first without node features, then with them:
+
+| Dataset | 0.5% | 1% | 2% | 5% | 10% | 20% |
+|---|---|---|---|---|---|---|
+| Weibo | +0.0 | +0.1 | +0.3 | +0.3 | +0.4 | +0.4 |
+| Reddit | -0.3 | -0.8 | -1.6 | +2.5 | +3.5 | +5.5 |
+| Amazon | +0.0 | -1.8 | -0.9 | -2.2 | -0.2 | -0.1 |
+| YelpChi | +0.0 | +0.2 | +0.7 | +3.1 | +6.0 | +10.5 |
+| BlogCatalog | +0.0 | +0.0 | +0.2 | +3.7 | +7.6 | +11.5 |
+| Facebook | +0.0 | +0.0 | +0.0 | +0.0 | +0.0 | +1.6 |
+| ACM | +0.0 | -1.3 | +2.4 | +3.8 | +4.5 | +4.7 |
+| Tolokers | +7.3 | +8.1 | +5.7 | +5.9 | +6.3 | +6.7 |
+| Questions | +0.0 | -0.1 | +0.6 | +2.5 | +4.0 | +5.4 |
+| T-Finance | +2.9 | +2.8 | +3.2 | +3.6 | +4.0 | +4.4 |
+| Elliptic | +0.2 | +0.7 | +2.3 | +4.7 | +6.4 | +7.7 |
+| Elliptic++ | +0.1 | +0.6 | +2.1 | +4.4 | +6.1 | +7.4 |
+| DGraph | -1.3 | -0.6 | +0.0 | +0.7 | +1.4 | +2.2 |
+| **Mean** | +0.7 | +0.6 | +1.1 | +2.5 | +3.8 | +5.2 |
+
+| Dataset | 0.5% | 1% | 2% | 5% | 10% | 20% |
+|---|---|---|---|---|---|---|
+| Weibo | +0.0 | +0.8 | +0.8 | +0.4 | +0.1 | +0.3 |
+| Reddit | +0.0 | +0.8 | -0.5 | +1.8 | +1.9 | +3.1 |
+| Amazon | -0.1 | -0.5 | -0.1 | -0.2 | -0.1 | -0.1 |
+| YelpChi | -0.3 | +0.3 | +0.6 | +0.8 | +0.6 | +1.7 |
+| BlogCatalog | +0.0 | -0.7 | +1.3 | +3.1 | +9.0 | +15.1 |
+| Facebook | +0.0 | +0.0 | +0.0 | +0.0 | +0.0 | +2.4 |
+| ACM | +0.0 | +0.2 | +2.2 | +2.9 | +4.1 | +5.9 |
+| Tolokers | +2.4 | +3.1 | +0.8 | +0.2 | +0.3 | +0.3 |
+| Questions | +1.8 | +2.3 | +3.1 | +2.0 | +2.4 | +2.8 |
+| T-Finance | +1.5 | +1.3 | +0.7 | +0.6 | +0.6 | +0.5 |
+| Elliptic | +0.0 | +0.2 | +0.6 | +1.3 | +1.5 | +1.3 |
+| Elliptic++ | +0.0 | +0.4 | +0.5 | +1.0 | +1.2 | +1.2 |
+| DGraph | -0.8 | -0.5 | +0.0 | +0.5 | +1.0 | +1.6 |
+| **Mean** | +0.3 | +0.6 | +0.8 | +1.1 | +1.7 | +2.8 |
+
+Without node features the field adds +0.7, +0.6, +1.1, +2.5, +3.8, +5.2 points to the rule at the six shares,
+five points or more at 20% labels on BlogCatalog, YelpChi, Elliptic, Elliptic++, Tolokers, Reddit and Questions.
+It is less safe there: the rule with it is below the label-free score in one of the 78 cells (Amazon at 1%,
+-1.2), and it is a point or more under the rule without it in five (Amazon at 1% and 5%, Reddit at 2%, ACM at
+1%, DGraph at 0.5%).
+
+With the node features it adds +0.3, +0.6, +0.8, +1.1, +1.7, +2.8 points, the rule with it is ahead by a tenth
+of a point or more on 3, 9, 9, 11, 11, 12 of the thirteen graphs, and it costs a point or more in no cell. The
+largest gains are on the two graphs with planted anomalies, BlogCatalog and ACM, where the anomalies are cliques
+and a neighbor's label says a lot by construction; they carry a good part of the mean. With the field the rule
+minus the plain forest is -3.6, -2.1, -0.2, +2.0, +2.4, +3.5 points at the six shares (without it: -4.0, -2.7,
+-0.9, +0.9, +0.7, +0.7), and the forest that sees the bank and the field is +0.3, +0.5, +1.0, +2.1, +2.8, +3.2
+from the plain one. So once the features and the labels are in a forest together, most of what this package
+adds to it is the labels read on the graph. The plain forest was not given those columns, and nothing here says
+it would gain less from them.
+
+**Why it is not the default.** Every draw on this page labels a random sample of the nodes, so a node to be
+scored has labeled nodes of its own neighborhood and of its own time around it. Labels in use are mostly older
+than the nodes to be scored. We checked that on three graphs whose nodes carry a time: the labels come from the
+nodes that appear up to some period, the scores are for nodes that first appear later, and the graph and the
+features are those of the end. On DGraph the field kept its gain (+0.9 points of AUROC at 20% of the earlier
+labels, as with random labels). On Elliptic no edge joins two time steps, and the reach condition left the field
+out. On the address graph of Elliptic++ (wallet addresses as nodes; not among the datasets of this page) the
+labels do reach the later nodes, and the rule with the field ended 2 to 5 points of AUROC and 14 to 22 of
+average precision under the rule without it when every earlier label was used, and 7 to 8 of average precision
+already with a fifth of them. The cross-validation showed no loss there, because every node it validates on is
+from the earlier period. A gain that depends on how the labels were collected is something to ask for, not a
+default: switch the field on when the labeled nodes are spread over the graph, and over time, like the nodes to
+be scored.
+
+These time-ordered checks are not reproduced by the commands of this page. Their protocol, the address graph
+and what the labels of these graphs measure belong to a benchmark for financial risk on networks that is under
+development in its own repository,
+[financial-network-benchmark](https://github.com/heraclixus/financial-network-benchmark). It also rebuilds the
+address features as they stood at each time step, which the checks here do not: here only the labels are late.
+
 ### How often the rule ends below the label-free score
 
 The tables above are means over the draws. Share of single draws in which the rule ended more than one AUROC
@@ -184,10 +294,13 @@ point under the label-free score, over the thirteen graphs:
 | at the strict bar | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
 | with the node features | 0.4% | 0.4% | 0.0% | 0.0% | 0.0% | 0.0% |
 | with the node features, at the strict bar | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
+| with the label field | 0.4% | 1.2% | 0.0% | 0.0% | 0.0% | 0.0% |
+| with the node features and the label field | 0.4% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
 
 Pooled over graphs and shares that is 0.2% of the draws at the default bar and 0.0% at the strict one (0.1% and
-0.0% with the node features). "Not below the label-free score" is a statement about these draws and about
-averages: a single draw can lose, and another set of draws moves the means by a few tenths.
+0.0% with the node features; with the label field 0.3% without the node features and 0.1% with them). "Not
+below the label-free score" is a statement about these draws and about averages: a single draw can lose, and
+another set of draws moves the means by a few tenths.
 
 ```bash
 for d in weibo reddit amazon yelpchi blogcatalog facebook acm tolokers questions t_finance elliptic elliptic_plus_plus dgraph; do
@@ -195,7 +308,10 @@ for d in weibo reddit amazon yelpchi blogcatalog facebook acm tolokers questions
 done
 PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --out rule.json
 PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --features --out features.json
-PYTHONPATH=. python ebgad/experiments/label_table.py rule.json --features features.json
+PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --field --out rule_field.json
+PYTHONPATH=. python ebgad/experiments/label_fraction.py results/label_free --features --field --out features_field.json
+PYTHONPATH=. python ebgad/experiments/label_table.py rule.json --features features.json \
+    --field rule_field.json --features-field features_field.json
 ```
 
 The outputs of these studies are in `docs/benchmarks/labels/`, and the last command rebuilds the tables from
@@ -240,6 +356,10 @@ number of labeled nodes per class below which nothing happens.
 
 - The rule assumes the labeled nodes are a random sample of the nodes. Labels that come from an investigation
   queue are biased toward the cases that were easy to find, and a model fitted on them inherits that.
+- Every measurement on this page labels a random sample. With labels from an earlier period than the nodes to
+  be scored, the readings that learn from the labels can end well below these tables (how far depends on the
+  graph), and the label field can cost (see "What the label field adds"). Its reach condition catches only the
+  extreme case, when no label reaches the nodes to be scored at all.
 - A fitted score has no closed-form null distribution, unlike the members of the bank. `use_labels(...,
   members=True)` adds every member of the bank, read upward or downward, to the alternatives; a member keeps its
   null, at the price of a correction over many more candidates.
@@ -255,4 +375,6 @@ number of labeled nodes per class below which nothing happens.
 `tests/test_labels.py` checks the AUROC components against their definitions, the paired variance against
 DeLong's formula, that too few labels never override, that a poor or upside-down default is replaced once the
 labels allow it, that the strict bar keeps a good default and the default bar follows the out-of-fold estimate,
-the neighbor means, the forest candidate, and the entry point.
+the neighbor means, the forest candidate, the label field (it is the template of the labels, a node's own label
+never enters its columns, the out-of-fold fits train on rows that leave out the held-out fold, it is off unless
+asked for, and it is left out when the labels do not reach the unlabeled nodes), and the entry point.

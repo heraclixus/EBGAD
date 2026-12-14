@@ -134,9 +134,12 @@ python run_ebgad.py --dataset my_graph.npz --label-frac 1           # use every 
 
 `--label-features` also offers two models that see the node features: a logistic regression on the scores and
 the features, and a random forest on the scores, the features and their neighbor means. `--label-alpha 0.05`
-asks for strong evidence before anything is replaced. The final score is written as `LABELS` beside the
-label-free scores. `docs/partial_labels.md` has the rule and the measurements on every benchmark graph, from
-0.5% to 20% of the nodes labeled, next to a plain random forest that uses none of the scores.
+asks for strong evidence before anything is replaced. `--label-field` is an option: the fitted models then also
+see the labels smoothed over the graph by the model's own template operator, with a node's own label left out
+of its own columns. The final score is written as `LABELS` beside the label-free scores.
+`docs/partial_labels.md` has the rule and the measurements on every benchmark graph, from 0.5% to 20% of the
+nodes labeled, next to a plain random forest that uses none of the scores. Those measurements label a random
+sample of the nodes; the page says what that leaves out.
 
 ## Tests
 
