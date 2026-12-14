@@ -18,7 +18,9 @@ graph prior the model puts on every feature. Twelve columns: the two fields and 
 as ranks. A labeled node's own label never enters its own columns: the labeled nodes are split into the folds of
 the check below, and a node of one fold gets the field of the labels of the other folds; see ``LabelField``. It
 is an option because its gain is measured with labels that are a random sample of the nodes, and with labels
-older than the nodes to be scored it can cost (docs/partial_labels.md).
+older than the nodes to be scored it can cost (docs/partial_labels.md). For that case ``node_times`` gives the
+field in its as-of form: a node's columns use only the labels of nodes that appeared before it, so the fitted
+models are trained on rows built the way the rows of a later node are.
 
 The field is zero on every connected component that holds no labeled node. If the labels come from one part of
 the graph and the nodes to be scored lie in another (an earlier period with no link to the later one), the
@@ -65,6 +67,7 @@ from scipy.stats import rankdata, t as student_t
 LABEL_MIN = 5      # labeled anomalies, and labeled normal nodes, needed before labels may override the default
 LABEL_ALPHA = 0.5  # level of the one-sided bound an alternative has to clear (0.05: only on strong evidence)
 FIELD_BANDWIDTHS = (0.2, 0.5, 1.0, 2.0)  # bandwidths gamma of the label field
+FIELD_PERIODS = 256                      # most distinct node times among the labeled nodes (one solve per period)
 LABEL_REACH = 0.1  # largest excess of unreached unlabeled nodes over unreached labeled nodes with the field in use
 
 
@@ -130,12 +133,13 @@ class LabelResult:
     candidates: List[Candidate] = field(default_factory=list)   # best first, by lower bound
     extras: Dict[str, np.ndarray] = field(default_factory=dict)  # unguarded readings, for analysis
     label_field: bool = False            # the fitted models saw the label field
+    as_of: bool = False                  # in its as-of form (``node_times``)
     reach: Optional[tuple] = None        # (unreached share of the unlabeled nodes, of the labeled ones), when it was asked
 
     def as_dict(self, top: int = 5) -> Dict:
         return {"choice": self.choice, "default": self.default, "switched": self.switched, "reason": self.reason,
                 "n_anomalies": self.n_anomalies, "n_normal": self.n_normal, "default_auc": self.default_auc,
-                "critical": self.critical, "label_field": self.label_field,
+                "critical": self.critical, "label_field": self.label_field, "as_of": self.as_of,
                 "reach": list(self.reach) if self.reach is not None else None,
                 "candidates": [c.as_dict() for c in self.candidates[:top]]}
 
@@ -234,11 +238,20 @@ class LabelField:
                    The final model is fitted on its labeled rows and scores every node with it.
         nested()   (folds, L, 3 B): entry [f, i] is labeled node i, of fold g, from the labels outside f and g.
                    The fit that holds out fold f trains on these rows and predicts the held-out nodes from
-                   ``design()``, whose rows for them hold the labels outside f.
+                   ``heldout()``, whose rows for them hold the labels outside f.
+        heldout()  (L, 3 B): labeled node i, of fold g, from the labels outside g.
+
+    The as-of form. With ``times`` (one number per node, the period in which the node first appears) the field
+    of a node holds only the labels of nodes of an earlier period: T is applied once per fold, class and period
+    of the labeled nodes, and a node sums the periods before its own. A node's own label is then never among
+    them, so ``design()`` gives every node the field of all (earlier) labels, ``nested()[f]`` leaves out fold f,
+    and ``heldout()`` leaves out the node's own fold: the held-out rows and the rows they are predicted from are
+    built alike. Give periods (days, weeks, steps), not raw timestamps: at most ``FIELD_PERIODS`` distinct ones
+    among the labeled nodes.
     """
 
     def __init__(self, edge_index, n: int, labeled: np.ndarray, y_labeled: np.ndarray, splits,
-                 bandwidths: Sequence[float] = FIELD_BANDWIDTHS):
+                 bandwidths: Sequence[float] = FIELD_BANDWIDTHS, times=None):
         import scipy.sparse as sp
         from scipy.sparse.linalg import cg
         self.n, self.labeled, self.bandwidths = int(n), np.asarray(labeled, dtype=np.int64), tuple(bandwidths)
@@ -250,6 +263,29 @@ class LabelField:
         S = normalized_adjacency(edge_index, self.n)
         eye = sp.identity(self.n, format="csr")
         self.fields = np.zeros((len(self.bandwidths), 2, self.folds, self.n))      # [bandwidth, class, fold]
+        self.as_of = times is not None
+        if self.as_of:
+            times = np.asarray(times, dtype=np.float64)
+            if times.shape != (self.n,) or not np.isfinite(times).all():
+                raise ValueError("node_times must hold one finite number per node")
+            t_labeled = times[self.labeled]
+            periods = np.unique(t_labeled)
+            if len(periods) > FIELD_PERIODS:
+                raise ValueError(f"node_times holds {len(periods)} distinct values among the labeled nodes; give "
+                                 f"periods (days, weeks, steps), at most {FIELD_PERIODS}")
+            for b, g in enumerate(self.bandwidths):
+                todo = [(c, f, s, self.labeled[(self.fold_of == f) & (y_labeled == 1 - c) & (t_labeled == s)])
+                        for c in (0, 1) for f in range(self.folds) for s in periods]
+                todo = [q for q in todo if len(q[3])]
+                for start in range(0, len(todo), 48):                                # 48 right-hand sides side by side
+                    chunk = todo[start:start + 48]
+                    V = np.zeros((self.n, len(chunk)))
+                    for j, q in enumerate(chunk):
+                        V[q[3], j] = g * g
+                    X = _block_cg(S, g * g + 1.0, V)
+                    for j, (c, f, s, _) in enumerate(chunk):
+                        self.fields[b, c, f] += np.where(times > s, X[:, j], 0.0)    # seen by the nodes of later periods
+            return
         for b, g in enumerate(self.bandwidths):
             M = ((g * g + 1.0) * eye - S).tocsr()
             for c in (0, 1):                                                         # 0: anomalies, 1: normal nodes
@@ -278,13 +314,25 @@ class LabelField:
 
     def design(self) -> np.ndarray:
         K = self.columns()
+        if self.as_of:                       # no node's own label is among the earlier ones: nothing to leave out
+            return K
         for f in range(self.folds):
             rows = self.labeled[self.fold_of == f]
             K[rows] = self.columns((f,), rows)
         return K
 
+    def heldout(self) -> np.ndarray:
+        out = np.zeros((len(self.labeled), 3 * len(self.bandwidths)))
+        for f in range(self.folds):
+            out[self.fold_of == f] = self.columns((f,), self.labeled[self.fold_of == f])
+        return out
+
     def nested(self) -> np.ndarray:
         out = np.zeros((self.folds, len(self.labeled), 3 * len(self.bandwidths)))
+        if self.as_of:
+            for f in range(self.folds):
+                out[f] = self.columns((f,), self.labeled)
+            return out
         for f in range(self.folds):
             for g in range(f + 1, self.folds):
                 in_f, in_g = self.fold_of == f, self.fold_of == g
@@ -293,6 +341,36 @@ class LabelField:
                 out[f][in_g] = both[member == g]
                 out[g][in_f] = both[member == f]
         return out
+
+
+def _block_cg(S, shift: float, B: np.ndarray, tol: float = 1e-6, maxiter: int = 1000) -> np.ndarray:
+    """Solve (shift I - S) X = B for every column of B by conjugate gradients, the columns side by side."""
+    X, R = np.zeros_like(B), B.copy()
+    P = R.copy()
+    rs = np.einsum("ij,ij->j", R, R)
+    b2 = rs.copy()
+    for _ in range(maxiter):
+        AP = shift * P - S @ P
+        den = np.einsum("ij,ij->j", P, AP)
+        step = np.where(den > 0, rs / np.where(den > 0, den, 1.0), 0.0)
+        X += step * P
+        R -= step * AP
+        rs_new = np.einsum("ij,ij->j", R, R)
+        if (rs_new <= tol * tol * b2).all():
+            break
+        P *= np.where(rs > 0, rs_new / np.where(rs > 0, rs, 1.0), 0.0)
+        P += R
+        rs = rs_new
+    return X
+
+
+def _heldout_rows(X: np.ndarray, rows: np.ndarray, held, test: np.ndarray) -> np.ndarray:
+    """Rows of X that a cross-validation fit predicts; with ``held`` their last columns are replaced by held[test]."""
+    Xho = X[rows]
+    if held is not None:
+        Xho = np.array(Xho, dtype=np.float64)
+        Xho[:, -held.shape[1]:] = held[test]
+    return Xho
 
 
 def _training_rows(X: np.ndarray, rows: np.ndarray, nested, fold: int, train: np.ndarray) -> np.ndarray:
@@ -305,14 +383,16 @@ def _training_rows(X: np.ndarray, rows: np.ndarray, nested, fold: int, train: np
 
 
 def _forest_proba(X: np.ndarray, rows: np.ndarray, y_rows: np.ndarray, predict: np.ndarray, seed: int, n_jobs,
-                  train: Optional[np.ndarray] = None):
+                  train: Optional[np.ndarray] = None, predict_rows: Optional[np.ndarray] = None):
     """Anomaly probability of the nodes ``predict`` from a default random forest fitted on ``rows`` (on the matrix
-    ``train`` in their place, when given)."""
+    ``train`` in their place, when given; ``predict_rows``, when given, are the rows of the nodes ``predict``)."""
     from sklearn.ensemble import RandomForestClassifier
     if len(np.unique(y_rows)) < 2:
         return np.zeros(len(predict))
     model = RandomForestClassifier(random_state=seed, n_jobs=n_jobs)
     model.fit(X[rows] if train is None else train, y_rows)
+    if predict_rows is not None:
+        return model.predict_proba(predict_rows)[:, 1]
     out = np.empty(len(predict))
     for start in range(0, len(predict), 500_000):          # bounded memory on graphs with millions of nodes
         block = predict[start:start + 500_000]
@@ -321,13 +401,15 @@ def _forest_proba(X: np.ndarray, rows: np.ndarray, y_rows: np.ndarray, predict: 
 
 
 def forest_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0,
-                  n_jobs=None, nested: Optional[np.ndarray] = None, out_of_fold: bool = True):
+                  n_jobs=None, nested: Optional[np.ndarray] = None, out_of_fold: bool = True,
+                  held: Optional[np.ndarray] = None):
     """Random forest on the rows ``labeled`` of X, in the form of ``stacked_scores``.
 
     Returns (scores of all nodes from the fit on every labeled node, cross-validated scores of the labeled
     nodes). The second is None when a class has fewer members than folds, or with ``out_of_fold=False``.
     ``nested`` (folds, L, k), from ``LabelField.nested``: the last k columns of the training rows in the fit that
-    holds out each fold.
+    holds out each fold. ``held`` (L, k), from ``LabelField.heldout``: the last k columns of the rows a fit
+    predicts, in place of those of X (the as-of field, whose rows in X hold the labels of every fold).
     """
     full = _forest_proba(X, labeled, y_labeled, np.arange(X.shape[0]), seed, n_jobs)
     splits = label_splits(y_labeled, folds, seed) if out_of_fold else None
@@ -336,17 +418,18 @@ def forest_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, fol
     oof = np.zeros(len(y_labeled))
     for f, (train, test) in enumerate(splits):
         fit_on = None if nested is None else _training_rows(X, labeled[train], nested, f, train)
-        oof[test] = _forest_proba(X, labeled[train], y_labeled[train], labeled[test], seed, n_jobs, train=fit_on)
+        oof[test] = _forest_proba(X, labeled[train], y_labeled[train], labeled[test], seed, n_jobs, train=fit_on,
+                                  predict_rows=None if held is None else _heldout_rows(X, labeled[test], held, test))
     return full, oof
 
 
 def stacked_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0,
-                   nested: Optional[np.ndarray] = None, out_of_fold: bool = True):
+                   nested: Optional[np.ndarray] = None, out_of_fold: bool = True, held: Optional[np.ndarray] = None):
     """Logistic regression on the rows ``labeled`` of X.
 
     Returns (scores of all nodes from the fit on every labeled node, cross-validated scores of the labeled
     nodes). The second is None when a class has fewer members than folds, or with ``out_of_fold=False``.
-    ``nested``: as in ``forest_scores``.
+    ``nested`` and ``held``: as in ``forest_scores``.
     """
     Xl = X[labeled]
     full = _fit_logistic(Xl, y_labeled).decision_function(X)
@@ -356,7 +439,8 @@ def stacked_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, fo
     oof = np.zeros(len(y_labeled))
     for f, (train, test) in enumerate(splits):
         Xtr = _training_rows(X, labeled[train], nested, f, train)
-        oof[test] = _fit_logistic(Xtr, y_labeled[train]).decision_function(Xl[test])
+        oof[test] = _fit_logistic(Xtr, y_labeled[train]).decision_function(
+            Xl[test] if held is None else _heldout_rows(X, labeled[test], held, test))
     return full, oof
 
 
@@ -378,6 +462,7 @@ def use_labels(
     n_jobs=None,
     label_field: bool = False,
     field_reach: Optional[float] = LABEL_REACH,
+    node_times=None,
 ) -> LabelResult:
     """Choose the final score given a few labeled nodes; see the module docstring for the rule.
 
@@ -395,6 +480,10 @@ def use_labels(
                 ``edge_index`` and two labeled nodes of each class. Off by default.
     field_reach the field is left out when the unlabeled nodes are reached by labels less than the labeled ones
                 are, by more than this difference of shares (``label_reach``); None: no such condition
+    node_times  optional (n,) period in which each node first appears. The label field is then built in its
+                as-of form: a node's columns hold only the labels of nodes of earlier periods (``LabelField``).
+                For labels that are older than the nodes to be scored. A field that is empty on every node is
+                left out.
     """
     if default not in scores:
         raise KeyError(f"default score {default!r} is not in the bank")
@@ -411,12 +500,13 @@ def use_labels(
     d = names.index(default)
     m, n = int((y_labeled == 1).sum()), int((y_labeled == 0).sum())
 
-    field_used, reach = False, None
+    field_used, reach, as_of = False, None, False
 
     def result(choice, vec, switched, reason, default_auc=float("nan"), critical=float("nan"), cands=(), extras=None):
         return LabelResult(score=vec, choice=choice, default=default, switched=switched, reason=reason,
                            n_anomalies=m, n_normal=n, default_auc=default_auc, critical=critical,
-                           candidates=list(cands), extras=extras or {}, label_field=field_used, reach=reach)
+                           candidates=list(cands), extras=extras or {}, label_field=field_used, reach=reach,
+                           as_of=as_of)
 
     if m == 0 or n == 0:
         return result(default, S[:, d], False, "the labeled nodes do not hold both classes")
@@ -444,26 +534,29 @@ def use_labels(
         decided = m >= min_labeled and n >= min_labeled      # under the floor nothing is compared: no out-of-fold fits
         ranks = _ranks01(S)
         parts = lambda *blocks: np.column_stack(blocks) if len(blocks) > 1 else blocks[0]
-        tail, nested = (), None
+        tail, nested, held = (), None, None
         splits = label_splits(y_labeled, k_folds, seed)
         if label_field and edge_index is not None and splits is not None:
             if field_reach is not None:
                 reach = label_reach(edge_index, S.shape[0], labeled, splits)
             if reach is None or reach[0] - reach[1] <= field_reach:
-                lf = LabelField(edge_index, S.shape[0], labeled, y_labeled, splits)
-                tail, nested = (lf.design(),), (lf.nested() if decided else None)
-                field_used = True
+                lf = LabelField(edge_index, S.shape[0], labeled, y_labeled, splits, times=node_times)
+                if not lf.as_of or lf.fields.any():          # an as-of field that is empty everywhere says nothing
+                    tail, nested = (lf.design(),), (lf.nested() if decided else None)
+                    held = lf.heldout() if lf.as_of and decided else None
+                    field_used, as_of = True, lf.as_of
                 del lf
         designs = {"stack": parts(ranks, *tail)}
         if features is not None:
             designs["stack+features"] = parts(ranks, _standardize(features), *tail)
-        fitted = {tag: stacked_scores(X, labeled, y_labeled, folds=k_folds, seed=seed, nested=nested, out_of_fold=decided)
+        fitted = {tag: stacked_scores(X, labeled, y_labeled, folds=k_folds, seed=seed, nested=nested, out_of_fold=decided,
+                                      held=held)
                   for tag, X in designs.items()}
         if forest and features is not None and edge_index is not None:
             feats = np.asarray(features, dtype=np.float64)
             X_forest = parts(ranks, feats, neighbor_means(feats, edge_index), *tail)
             fitted["forest"] = forest_scores(X_forest, labeled, y_labeled, folds=k_folds, seed=seed, n_jobs=n_jobs,
-                                             nested=nested, out_of_fold=decided)
+                                             nested=nested, out_of_fold=decided, held=held)
         for tag, (full, oof) in fitted.items():
             extras[tag] = full
             if oof is not None:

@@ -426,6 +426,114 @@ def test_entry_point_with_labels(pipeline, tmp_path):
         np.testing.assert_array_equal(plain[key], scores[key])
 
 
+# ---------------------------------------------------------------- the label field as of each node's period
+
+def test_as_of_field_holds_only_earlier_labels():
+    y, edges = clustered_anomalies(n=300, blocks=6)
+    n = len(y)
+    rng = np.random.default_rng(21)
+    t = rng.integers(0, 5, n).astype(float)
+    idx, lab = labeled_sample(y, 20, 60)
+    splits = label_splits(lab, 5, 0)
+    lf = LabelField(edges, n, idx, lab, splits, bandwidths=(0.5,), times=t)
+    assert lf.as_of
+    S = normalized_adjacency(edges, n).toarray()
+    T = 0.25 * np.linalg.inv(0.25 * np.eye(n) + np.eye(n) - S)
+    earlier = (t[idx][None, :] < t[:, None]).astype(float)                 # [node, labeled node]: labeled before the node
+    for c, cls in ((0, 1), (1, 0)):
+        expect = (T[:, idx[lab == cls]] * earlier[:, lab == cls]).sum(axis=1)
+        np.testing.assert_allclose(lf.fields[0, c].sum(axis=0), expect, atol=1e-5)
+    assert np.all(lf.fields[:, :, :, t == 0] == 0.0)                       # nothing is earlier than the first period
+    # every row leaves out a node's own label by construction; the folds are left out as asked
+    np.testing.assert_array_equal(lf.design(), lf.columns())
+    H, N = lf.heldout(), lf.nested()
+    for f, (_, held) in enumerate(splits):
+        np.testing.assert_array_equal(H[held], lf.columns((f,), idx[held]))
+        np.testing.assert_array_equal(N[f], lf.columns((f,), idx))
+    # a label changes no row of a node of its own period or of an earlier one
+    last = t[idx] == t[idx].max()
+    flipped = lab.copy()
+    flipped[last] = 1 - flipped[last]
+    lf2 = LabelField(edges, n, idx, flipped, splits, bandwidths=(0.5,), times=t)
+    not_later = t <= t[idx].max()
+    np.testing.assert_array_equal(lf2.fields[..., not_later], lf.fields[..., not_later])
+    assert not np.array_equal(lf2.fields[..., ~not_later], lf.fields[..., ~not_later]) or not (~not_later).any()
+    # when every labeled node is earlier than every other node, those nodes see the plain field of all labels
+    late = np.ones(n)
+    late[idx] = 0.0
+    plain = LabelField(edges, n, idx, lab, splits, bandwidths=(0.5,))
+    assert not plain.as_of
+    unlabeled = np.setdiff1d(np.arange(n), idx)
+    np.testing.assert_allclose(LabelField(edges, n, idx, lab, splits, bandwidths=(0.5,), times=late).fields.sum(axis=2)[..., unlabeled],
+                               plain.fields.sum(axis=2)[..., unlabeled], atol=1e-5)
+    np.testing.assert_array_equal(plain.heldout(), plain.design()[idx])    # without times the two are the same rows
+    with pytest.raises(ValueError):
+        LabelField(edges, n, idx, lab, splits, times=t[:-1])
+    with pytest.raises(ValueError):
+        LabelField(edges, n, idx, lab, splits, times=np.arange(n, dtype=float) * np.where(np.arange(n) == 3, np.nan, 1.0))
+
+
+def test_out_of_fold_fits_predict_from_the_heldout_rows():
+    from sklearn.ensemble import RandomForestClassifier
+    from ebgad.labels import _fit_logistic
+    y, edges = clustered_anomalies()
+    rng = np.random.default_rng(22)
+    X0 = rng.standard_normal((len(y), 2))
+    t = rng.integers(0, 6, len(y)).astype(float)
+    idx, lab = labeled_sample(y, 30, 300)
+    splits = label_splits(lab, 5, 0)
+    lf = LabelField(edges, len(y), idx, lab, splits, times=t)
+    X, N, H = np.column_stack([X0, lf.design()]), lf.nested(), lf.heldout()
+    full, oof = stacked_scores(X, idx, lab, nested=N, held=H)
+    f_full, f_oof = forest_scores(X, idx, lab, nested=N, held=H)
+    expect, f_expect = np.zeros(len(idx)), np.zeros(len(idx))
+    for f, (train, held) in enumerate(splits):
+        Xtr = np.column_stack([X0[idx[train]], N[f][train]])
+        Xho = np.column_stack([X0[idx[held]], H[held]])
+        expect[held] = _fit_logistic(Xtr, lab[train]).decision_function(Xho)
+        f_expect[held] = RandomForestClassifier(random_state=0).fit(Xtr, lab[train]).predict_proba(Xho)[:, 1]
+    np.testing.assert_allclose(oof, expect, rtol=1e-9, atol=1e-12)
+    np.testing.assert_allclose(f_oof, f_expect, rtol=1e-9, atol=1e-12)
+    np.testing.assert_array_equal(stacked_scores(X, idx, lab, nested=N)[0], full)      # the fit on every labeled node is the same
+    assert not np.allclose(stacked_scores(X, idx, lab, nested=N)[1], oof)
+
+
+def test_node_times_in_the_rule():
+    y, edges = clustered_anomalies()
+    n = len(y)
+    rng = np.random.default_rng(23)
+    pool = {"noise": rng.standard_normal(n), "noise2": rng.standard_normal(n)}
+    x = rng.standard_normal((n, 3))
+    idx, lab = labeled_sample(y, 30, 300)
+    t = np.full(n, 6.0)
+    t[idx] = rng.integers(0, 6, len(idx))                    # the labeled nodes are older than the nodes to be scored
+    out = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, label_field=True, node_times=t)
+    assert out.label_field and out.as_of and out.as_dict()["as_of"] and out.switched
+    assert heldout_auc(y, out.score, idx) > 0.9
+    plain = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, label_field=True)
+    assert plain.label_field and not plain.as_of and not np.array_equal(plain.score, out.score)
+    # the times do nothing by themselves: the field is still an option
+    assert not use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, node_times=t).label_field
+    # every node of one period: no label is earlier than any node, the field is empty and left out
+    same = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, label_field=True, node_times=np.zeros(n))
+    off = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges)
+    assert not same.label_field and not same.as_of and same.reach is not None
+    np.testing.assert_array_equal(same.score, off.score)
+    # raw timestamps are refused: periods are asked for
+    with pytest.raises(ValueError, match="periods"):
+        use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, label_field=True, node_times=np.arange(n))
+
+
+def test_entry_point_label_times(pipeline, tmp_path):
+    times = tmp_path / "times.npy"
+    np.save(times, np.arange(1500) % 6)
+    args = ["--label-frac", "0.5", "--label-seed", "1"]
+    res, _, text = pipeline("sbm1500_s0", args + ["--label-times", str(times)], sub="times")
+    assert res["labels"]["label_field"] and res["labels"]["as_of"] and "as of each node" in text
+    plain, _, _ = pipeline("sbm1500_s0", args + ["--label-field"], sub="plain_field")
+    assert plain["labels"]["label_field"] and not plain["labels"]["as_of"]
+
+
 def test_entry_point_label_field_option(pipeline):
     args = ["--label-frac", "0.5", "--label-seed", "1"]
     on, _, text = pipeline("sbm1500_s0", args + ["--label-field"], sub="on")

@@ -40,7 +40,7 @@ from ebgad.scores import (PAPER_HORIZONS, PAPER_LAMS, bank_configs, bank_specs,
 from ebgad.select import (EQUILIBRIUM, GRID_AVERAGE, GRID_TAG, equilibrium_score, grid_average_score,
                           resolve_selection, scan_score, select)
 from ebgad.graphstats import compute_graph_stats, density_adjusted_template_gammas
-from ebgad.labels import LABEL_ALPHA, LABEL_MIN, reveal_labels, use_labels
+from ebgad.labels import LABEL_ALPHA, LABEL_MIN, LABEL_REACH, reveal_labels, use_labels
 
 
 def parse_list(text, cast=float):
@@ -366,6 +366,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--label-field", action="store_true",
                     help="every fitted model also sees the labels smoothed over the graph (ebgad/labels.py); measured "
                          "with labels that are a random sample of the nodes, see docs/partial_labels.md")
+    ap.add_argument("--label-times", default=None, metavar="FILE.npy",
+                    help="one number per node, the period in which the node first appears: the label field in its "
+                         "as-of form, where a node sees only the labels of nodes of earlier periods (for labels "
+                         "older than the nodes to be scored); switches the label field on")
     ap.add_argument("--label-alpha", type=float, default=LABEL_ALPHA,
                     help="level of the bound a fitted model has to clear before it replaces the label-free selection: "
                          "0.5 (default) replaces it when the cross-validated estimate is better, 0.05 only on strong evidence")
@@ -425,12 +429,15 @@ def main(argv=None):
     labeled_nodes = None
     if args.label_frac > 0:
         labeled_nodes, y_lab = reveal_labels(y, args.label_frac, seed=args.label_seed)
+        node_times = np.load(args.label_times) if args.label_times else None
+        if node_times is not None and node_times.shape != (len(y),):
+            raise SystemExit(f"--label-times: {args.label_times} holds {node_times.shape} values, the graph has {len(y)} nodes")
+        field_on = args.label_field or node_times is not None
         out = use_labels(dict(scores), res["selected"], labeled_nodes, y_lab,
                          features=prep.x if args.label_features else None,
-                         edge_index=(data.edge_index.cpu().numpy()
-                                     if args.label_features or args.label_field else None),
+                         edge_index=(data.edge_index.cpu().numpy() if args.label_features or field_on else None),
                          alpha=args.label_alpha, min_labeled=args.label_min, seed=args.seed,
-                         label_field=args.label_field)
+                         label_field=field_on, node_times=node_times)
         held = mask.copy()
         held[labeled_nodes] = False
         report = {"frac": args.label_frac, "seed": args.label_seed, "n_labeled": int(len(labeled_nodes)), **out.as_dict()}
@@ -444,10 +451,12 @@ def main(argv=None):
         res["labels"] = report
         print(f"\n[labels] {len(labeled_nodes)} labeled nodes ({out.n_anomalies} anomalies, {out.n_normal} normal): "
               f"{'switched to ' + out.choice if out.switched else 'kept ' + out.default}"
-              f"{' (fitted models see the label field)' if out.label_field else ''}")
-        if out.reach is not None and not out.label_field:
+              f"{' (fitted models see the label field' + (', as of each node' if out.as_of else '') + ')' if out.label_field else ''}")
+        if out.reach is not None and not out.label_field and out.reach[0] - out.reach[1] > LABEL_REACH:
             print(f"  label field left out: {100 * out.reach[0]:.0f}% of the unlabeled nodes are in a component without a "
                   f"label, against {100 * out.reach[1]:.0f}% of the labeled ones (out of fold)")
+        elif out.reach is not None and not out.label_field:
+            print("  label field left out: no label of an earlier period reaches any node")
         print(f"  {out.reason}")
         print(f"  on the {int(held.sum())} other evaluable nodes (AUROC/AUPRC): "
               + "  ".join("%s %.2f/%.2f" % (tag, m_["auroc"], m_["auprc"]) for tag, m_ in report["heldout"].items() if tag != "n"))
