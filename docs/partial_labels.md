@@ -53,6 +53,16 @@ run says so.
 The field is off unless it is asked for. What it adds with labels that are a random sample of the nodes, and why
 that is not enough to make it the default, is under "What the label field adds" below.
 
+**As of each node.** With `--label-times FILE.npy`, a file with the period in which each node first appears, the
+field of a node holds only the labels of nodes of earlier periods. For a node that appears after every labeled
+node that is the field of all labels, as before. What changes is what the models are fitted on: a labeled node
+no longer sees the labels of nodes of its own period or of later ones, so its row is built the way the row of a
+later node will be, and a node's own label is never among the earlier ones. It is the form for labels that are
+older than the nodes to be scored. The operator is applied once per bandwidth, fold, class and period of the
+labeled nodes, so give periods (days, weeks, steps) and not raw timestamps; more than 256 distinct periods among
+the labeled nodes are refused. A field that is empty on every node, because no label of an earlier period
+reaches a later node, is left out.
+
 ## Running it
 
 ```bash
@@ -73,14 +83,15 @@ reading on the nodes that were not labeled).
 | `--label-seed` | seed of the random share |
 | `--label-features` | also offer the two models that see the node features |
 | `--label-field` | every fitted model also sees the label field (off by default) |
+| `--label-times FILE.npy` | the label field as of each node: only the labels of nodes of earlier periods; switches the field on |
 | `--label-alpha` | level of the bound a model has to clear: 0.5 by default, 0.05 for the strict bar |
 | `--label-min` | labeled anomalies, and labeled normal nodes, needed before anything is replaced (5) |
 
 In Python: `ebgad.labels.use_labels(scores, default, labeled, y_labeled, features=None, edge_index=None)`
 returns the final score, the choice and its reason, the candidates with their bounds, and the unchecked
 readings. Any columns can be passed as `features`; a directed graph's in- and out-degrees, for example.
-`label_field=True` adds the label field (it needs `edge_index`), `field_reach=None` drops its reach condition,
-and `ebgad.labels.LabelField` computes the columns.
+`label_field=True` adds the label field (it needs `edge_index`), `node_times=` gives it as of each node,
+`field_reach=None` drops its reach condition, and `ebgad.labels.LabelField` computes the columns.
 
 ## Measurements
 
@@ -283,6 +294,19 @@ development in its own repository,
 [financial-network-benchmark](https://github.com/heraclixus/financial-network-benchmark). It also rebuilds the
 address features as they stood at each time step, which the checks here do not: here only the labels are late.
 
+**With node times.** The field as of each node (`--label-times`) was then tried on the two graphs where labels
+reach the later nodes, on nodes that none of the checks above had scored, with the bounds it had to meet written
+down first. On the address graph, where the plain field had lost, the rule with it was ahead of both the rule
+with the plain field and the rule without a field at every share of the earlier labels: by 2 to 4 points of
+AUROC and 10 to 13 of average precision at 5% and 20% of them, under either of two ways of labeling the
+addresses. On DGraph, where the plain field had kept its gain, it ended 0.4 to 0.5 points of AUROC under the
+plain field, level with the rule without a field at 5% of the labels and above it at 20%. With labels that were
+a random sample after all it stayed, from 5% of them on, level with or above the rule without a field and at
+most half a point under the plain field. With few labels it missed its bound on DGraph: with about 80 labeled
+anomalies, in time order, it ended 1.6 points of AUROC under the rule without a field (on the address graph it
+was ahead with 35), and from about 400 it was within half a point. Two graphs: an option for labels that are
+older than the nodes to be scored, to be used with some hundreds of labeled anomalies or more, not a default.
+
 ### How often the rule ends below the label-free score
 
 The tables above are means over the draws. Share of single draws in which the rule ended more than one AUROC
@@ -377,4 +401,6 @@ DeLong's formula, that too few labels never override, that a poor or upside-down
 labels allow it, that the strict bar keeps a good default and the default bar follows the out-of-fold estimate,
 the neighbor means, the forest candidate, the label field (it is the template of the labels, a node's own label
 never enters its columns, the out-of-fold fits train on rows that leave out the held-out fold, it is off unless
-asked for, and it is left out when the labels do not reach the unlabeled nodes), and the entry point.
+asked for, and it is left out when the labels do not reach the unlabeled nodes), its form as of each node (a
+node's columns hold only the labels of earlier periods, the out-of-fold fits predict from rows that leave out the
+node's own fold, an empty field is left out, raw timestamps are refused), and the entry point.
