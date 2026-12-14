@@ -10,13 +10,31 @@ the label-free selection:
     forest             a random forest (scikit-learn's defaults) on the ranks of the bank, the node features and
                        their one- and two-hop neighbor means (when ``features`` and ``edge_index`` are given)
 
+The label field, an option (``label_field=True`` with ``edge_index``; off by default). Every fitted model then
+also sees what the graph says about the labels themselves: the model's template operator,
+gamma^2 (gamma^2 I + L)^-1, applied to the indicator of the labeled anomalies and to the indicator of the
+labeled normal nodes. That is the posterior mean of an anomaly field observed at the labeled nodes, under the
+graph prior the model puts on every feature. Twelve columns: the two fields and their ratio at four bandwidths,
+as ranks. A labeled node's own label never enters its own columns: the labeled nodes are split into the folds of
+the check below, and a node of one fold gets the field of the labels of the other folds; see ``LabelField``. It
+is an option because its gain is measured with labels that are a random sample of the nodes, and with labels
+older than the nodes to be scored it can cost (docs/partial_labels.md).
+
+The field is zero on every connected component that holds no labeled node. If the labels come from one part of
+the graph and the nodes to be scored lie in another (an earlier period with no link to the later one), the
+fitted models learn to use columns that are empty where they are applied, and the check below cannot see it: it
+validates on labeled nodes. So the field is used only when the unlabeled nodes are reached by labels as the
+labeled ones are: the share of unlabeled nodes in a component without a label may exceed the share of labeled
+nodes in a component without a label of another fold by at most ``field_reach`` (``label_reach``; 0.1).
+
 The rule. The default is kept unless the labeled nodes hold at least ``min_labeled`` anomalies and
 ``min_labeled`` normal nodes and an alternative has a cross-validated AUROC on them that exceeds the default's
 by a margin whose one-sided lower confidence bound at level ``alpha`` is positive. The bound uses the paired
 DeLong variance of the AUROC difference (both scores are evaluated on the same nodes) and a Student-t quantile
 with min(anomalies, normals) - 1 degrees of freedom, with a Bonferroni correction when there is more than one
 alternative. Every alternative is judged on its out-of-fold predictions, so on nodes it was not fitted on; the
-one that wins is refitted on every labeled node.
+one that wins is refitted on every labeled node. The label field is out-of-fold in the same sense: in the fit
+that holds out one fold, no column of a training node has seen a label of that fold.
 
 The evidence bar. ``alpha = 0.5`` is the default: with one alternative the default is replaced as soon as the
 out-of-fold estimate is better, with three the estimate has to be ahead by about one standard error. In the
@@ -46,6 +64,8 @@ from scipy.stats import rankdata, t as student_t
 
 LABEL_MIN = 5      # labeled anomalies, and labeled normal nodes, needed before labels may override the default
 LABEL_ALPHA = 0.5  # level of the one-sided bound an alternative has to clear (0.05: only on strong evidence)
+FIELD_BANDWIDTHS = (0.2, 0.5, 1.0, 2.0)  # bandwidths gamma of the label field
+LABEL_REACH = 0.1  # largest excess of unreached unlabeled nodes over unreached labeled nodes with the field in use
 
 
 def auc_components(S: np.ndarray, y: np.ndarray):
@@ -109,11 +129,15 @@ class LabelResult:
     critical: float                      # Student-t quantile used for the bounds (NaN when the guard did not run)
     candidates: List[Candidate] = field(default_factory=list)   # best first, by lower bound
     extras: Dict[str, np.ndarray] = field(default_factory=dict)  # unguarded readings, for analysis
+    label_field: bool = False            # the fitted models saw the label field
+    reach: Optional[tuple] = None        # (unreached share of the unlabeled nodes, of the labeled ones), when it was asked
 
     def as_dict(self, top: int = 5) -> Dict:
         return {"choice": self.choice, "default": self.default, "switched": self.switched, "reason": self.reason,
                 "n_anomalies": self.n_anomalies, "n_normal": self.n_normal, "default_auc": self.default_auc,
-                "critical": self.critical, "candidates": [c.as_dict() for c in self.candidates[:top]]}
+                "critical": self.critical, "label_field": self.label_field,
+                "reach": list(self.reach) if self.reach is not None else None,
+                "candidates": [c.as_dict() for c in self.candidates[:top]]}
 
 
 def _ranks01(M: np.ndarray) -> np.ndarray:
@@ -152,13 +176,143 @@ def neighbor_means(x: np.ndarray, edge_index) -> np.ndarray:
     return np.column_stack([h1, P @ h1])
 
 
-def _forest_proba(X: np.ndarray, rows: np.ndarray, y_rows: np.ndarray, predict: np.ndarray, seed: int, n_jobs):
-    """Anomaly probability of the nodes ``predict`` from a default random forest fitted on ``rows``."""
+def normalized_adjacency(edge_index, n: int):
+    """D^-1/2 A D^-1/2 as a scipy CSR matrix; the graph is read as undirected and unweighted, as in ``neighbor_means``."""
+    import scipy.sparse as sp
+    ei = np.asarray(edge_index)
+    A = sp.coo_matrix((np.ones(ei.shape[1]), (ei[0], ei[1])), shape=(n, n)).tocsr()
+    A = ((A + A.T) > 0).astype(np.float64)
+    dinv = 1.0 / np.sqrt(np.maximum(np.asarray(A.sum(axis=1)).ravel(), 1.0))
+    return (sp.diags(dinv) @ A @ sp.diags(dinv)).tocsr()
+
+
+def label_splits(y_labeled: np.ndarray, folds: int = 5, seed: int = 0):
+    """The stratified folds of the labeled nodes as (train, held-out) index pairs, or None when a class has fewer
+    members than folds. ``stacked_scores``, ``forest_scores`` and ``LabelField`` share them."""
+    from sklearn.model_selection import StratifiedKFold
+    if min(int((y_labeled == 1).sum()), int((y_labeled == 0).sum())) < max(folds, 2):
+        return None
+    return list(StratifiedKFold(folds, shuffle=True, random_state=seed).split(y_labeled, y_labeled))
+
+
+def label_reach(edge_index, n: int, labeled: np.ndarray, splits):
+    """Are the unlabeled nodes reached by labels as the labeled ones are? Returns (q_unlabeled, q_labeled).
+
+    q_unlabeled: the share of unlabeled nodes whose connected component holds no labeled node, so that the label
+    field of all labels is zero on them. q_labeled: the share of labeled nodes whose component holds no labeled
+    node of another fold, so that their out-of-fold field is zero. For labeled nodes drawn at random the two
+    agree up to the labels a fold leaves out; labels from one part of the graph only make the first much larger.
+    """
+    from scipy.sparse.csgraph import connected_components
+    labeled = np.asarray(labeled, dtype=np.int64)
+    n_comp, comp = connected_components(normalized_adjacency(edge_index, n), directed=False)
+    fold = np.empty(len(labeled), dtype=np.int64)
+    for f, (_, held) in enumerate(splits):
+        fold[held] = f
+    of_labeled = comp[labeled]
+    total = np.bincount(of_labeled, minlength=n_comp)
+    own = np.zeros((n_comp, len(splits)), dtype=np.int64)
+    np.add.at(own, (of_labeled, fold), 1)
+    unlabeled = np.ones(n, dtype=bool)
+    unlabeled[labeled] = False
+    q_unlabeled = float((total[comp[unlabeled]] == 0).mean()) if unlabeled.any() else 0.0
+    return q_unlabeled, float((total[of_labeled] - own[of_labeled, fold] == 0).mean())
+
+
+class LabelField:
+    """The labels as noisy observations of an anomaly field on the graph.
+
+    For each bandwidth gamma the operator T = gamma^2 (gamma^2 I + L)^-1, L = I - D^-1/2 A D^-1/2, is applied to
+    the indicator of the labeled anomalies and to the indicator of the labeled normal nodes (conjugate
+    gradients). The columns are the two fields and the share of the first in their sum, each as a centered rank
+    over all nodes: 3 per bandwidth.
+
+    T is linear, so it is applied once per fold and class, and the field of any set of folds is a sum. With
+    ``splits`` from ``label_splits``:
+
+        design()   (n, 3 B): a labeled node of fold g from the labels outside g, any other node from all labels.
+                   The final model is fitted on its labeled rows and scores every node with it.
+        nested()   (folds, L, 3 B): entry [f, i] is labeled node i, of fold g, from the labels outside f and g.
+                   The fit that holds out fold f trains on these rows and predicts the held-out nodes from
+                   ``design()``, whose rows for them hold the labels outside f.
+    """
+
+    def __init__(self, edge_index, n: int, labeled: np.ndarray, y_labeled: np.ndarray, splits,
+                 bandwidths: Sequence[float] = FIELD_BANDWIDTHS):
+        import scipy.sparse as sp
+        from scipy.sparse.linalg import cg
+        self.n, self.labeled, self.bandwidths = int(n), np.asarray(labeled, dtype=np.int64), tuple(bandwidths)
+        y_labeled = np.asarray(y_labeled)
+        self.folds = len(splits)
+        self.fold_of = np.empty(len(self.labeled), dtype=np.int64)
+        for f, (_, held) in enumerate(splits):
+            self.fold_of[held] = f
+        S = normalized_adjacency(edge_index, self.n)
+        eye = sp.identity(self.n, format="csr")
+        self.fields = np.zeros((len(self.bandwidths), 2, self.folds, self.n))      # [bandwidth, class, fold]
+        for b, g in enumerate(self.bandwidths):
+            M = ((g * g + 1.0) * eye - S).tocsr()
+            for c in (0, 1):                                                         # 0: anomalies, 1: normal nodes
+                for f in range(self.folds):
+                    rows = self.labeled[(self.fold_of == f) & (y_labeled == 1 - c)]
+                    if len(rows) == 0:
+                        continue
+                    v = np.zeros(self.n)
+                    v[rows] = g * g
+                    try:
+                        self.fields[b, c, f] = cg(M, v, rtol=1e-6, maxiter=1000)[0]
+                    except TypeError:                                                # scipy before 1.12
+                        self.fields[b, c, f] = cg(M, v, tol=1e-6, maxiter=1000)[0]
+
+    def columns(self, exclude: Sequence[int] = (), rows: Optional[np.ndarray] = None) -> np.ndarray:
+        """The 3 B columns from the labels outside the folds in ``exclude``, for all nodes or for ``rows``."""
+        keep = [f for f in range(self.folds) if f not in exclude]
+        out = np.empty((self.n if rows is None else len(rows), 3 * len(self.bandwidths)))
+        for b in range(len(self.bandwidths)):
+            za = np.maximum(self.fields[b, 0, keep].sum(axis=0), 0.0)
+            zn = np.maximum(self.fields[b, 1, keep].sum(axis=0), 0.0)
+            for j, v in enumerate((za, zn, za / (za + zn + 1e-300))):
+                r = rankdata(v) / self.n - 0.5
+                out[:, 3 * b + j] = r if rows is None else r[rows]
+        return out
+
+    def design(self) -> np.ndarray:
+        K = self.columns()
+        for f in range(self.folds):
+            rows = self.labeled[self.fold_of == f]
+            K[rows] = self.columns((f,), rows)
+        return K
+
+    def nested(self) -> np.ndarray:
+        out = np.zeros((self.folds, len(self.labeled), 3 * len(self.bandwidths)))
+        for f in range(self.folds):
+            for g in range(f + 1, self.folds):
+                in_f, in_g = self.fold_of == f, self.fold_of == g
+                both = self.columns((f, g), self.labeled[in_f | in_g])
+                member = self.fold_of[in_f | in_g]
+                out[f][in_g] = both[member == g]
+                out[g][in_f] = both[member == f]
+        return out
+
+
+def _training_rows(X: np.ndarray, rows: np.ndarray, nested, fold: int, train: np.ndarray) -> np.ndarray:
+    """Rows of X for a cross-validation fit; with ``nested`` their last columns are replaced by nested[fold][train]."""
+    Xtr = X[rows]
+    if nested is not None:
+        Xtr = np.array(Xtr, dtype=np.float64)
+        Xtr[:, -nested.shape[2]:] = nested[fold][train]
+    return Xtr
+
+
+def _forest_proba(X: np.ndarray, rows: np.ndarray, y_rows: np.ndarray, predict: np.ndarray, seed: int, n_jobs,
+                  train: Optional[np.ndarray] = None):
+    """Anomaly probability of the nodes ``predict`` from a default random forest fitted on ``rows`` (on the matrix
+    ``train`` in their place, when given)."""
     from sklearn.ensemble import RandomForestClassifier
     if len(np.unique(y_rows)) < 2:
         return np.zeros(len(predict))
     model = RandomForestClassifier(random_state=seed, n_jobs=n_jobs)
-    model.fit(X[rows], y_rows)
+    model.fit(X[rows] if train is None else train, y_rows)
     out = np.empty(len(predict))
     for start in range(0, len(predict), 500_000):          # bounded memory on graphs with millions of nodes
         block = predict[start:start + 500_000]
@@ -167,36 +321,42 @@ def _forest_proba(X: np.ndarray, rows: np.ndarray, y_rows: np.ndarray, predict: 
 
 
 def forest_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0,
-                  n_jobs=None):
+                  n_jobs=None, nested: Optional[np.ndarray] = None, out_of_fold: bool = True):
     """Random forest on the rows ``labeled`` of X, in the form of ``stacked_scores``.
 
     Returns (scores of all nodes from the fit on every labeled node, cross-validated scores of the labeled
-    nodes). The second is None when a class has fewer members than folds.
+    nodes). The second is None when a class has fewer members than folds, or with ``out_of_fold=False``.
+    ``nested`` (folds, L, k), from ``LabelField.nested``: the last k columns of the training rows in the fit that
+    holds out each fold.
     """
-    from sklearn.model_selection import StratifiedKFold
     full = _forest_proba(X, labeled, y_labeled, np.arange(X.shape[0]), seed, n_jobs)
-    if min(int((y_labeled == 1).sum()), int((y_labeled == 0).sum())) < max(folds, 2):
+    splits = label_splits(y_labeled, folds, seed) if out_of_fold else None
+    if splits is None:
         return full, None
     oof = np.zeros(len(y_labeled))
-    for train, test in StratifiedKFold(folds, shuffle=True, random_state=seed).split(labeled, y_labeled):
-        oof[test] = _forest_proba(X, labeled[train], y_labeled[train], labeled[test], seed, n_jobs)
+    for f, (train, test) in enumerate(splits):
+        fit_on = None if nested is None else _training_rows(X, labeled[train], nested, f, train)
+        oof[test] = _forest_proba(X, labeled[train], y_labeled[train], labeled[test], seed, n_jobs, train=fit_on)
     return full, oof
 
 
-def stacked_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0):
+def stacked_scores(X: np.ndarray, labeled: np.ndarray, y_labeled: np.ndarray, folds: int = 5, seed: int = 0,
+                   nested: Optional[np.ndarray] = None, out_of_fold: bool = True):
     """Logistic regression on the rows ``labeled`` of X.
 
     Returns (scores of all nodes from the fit on every labeled node, cross-validated scores of the labeled
-    nodes). The second is None when a class has fewer members than folds.
+    nodes). The second is None when a class has fewer members than folds, or with ``out_of_fold=False``.
+    ``nested``: as in ``forest_scores``.
     """
-    from sklearn.model_selection import StratifiedKFold
     Xl = X[labeled]
     full = _fit_logistic(Xl, y_labeled).decision_function(X)
-    if min(int((y_labeled == 1).sum()), int((y_labeled == 0).sum())) < max(folds, 2):
+    splits = label_splits(y_labeled, folds, seed) if out_of_fold else None
+    if splits is None:
         return full, None
     oof = np.zeros(len(y_labeled))
-    for train, test in StratifiedKFold(folds, shuffle=True, random_state=seed).split(Xl, y_labeled):
-        oof[test] = _fit_logistic(Xl[train], y_labeled[train]).decision_function(Xl[test])
+    for f, (train, test) in enumerate(splits):
+        Xtr = _training_rows(X, labeled[train], nested, f, train)
+        oof[test] = _fit_logistic(Xtr, y_labeled[train]).decision_function(Xl[test])
     return full, oof
 
 
@@ -216,6 +376,8 @@ def use_labels(
     edge_index=None,
     forest: bool = True,
     n_jobs=None,
+    label_field: bool = False,
+    field_reach: Optional[float] = LABEL_REACH,
 ) -> LabelResult:
     """Choose the final score given a few labeled nodes; see the module docstring for the rule.
 
@@ -229,6 +391,10 @@ def use_labels(
     min_labeled minimum number of labeled anomalies, and of labeled normal nodes, for any override
     members     also consider every other bank member, in either direction (``allow_flip``), as an alternative
     n_jobs      parallel jobs of the forest (the result does not depend on it)
+    label_field the label field as twelve more columns of every fitted model (module docstring); needs
+                ``edge_index`` and two labeled nodes of each class. Off by default.
+    field_reach the field is left out when the unlabeled nodes are reached by labels less than the labeled ones
+                are, by more than this difference of shares (``label_reach``); None: no such condition
     """
     if default not in scores:
         raise KeyError(f"default score {default!r} is not in the bank")
@@ -245,10 +411,12 @@ def use_labels(
     d = names.index(default)
     m, n = int((y_labeled == 1).sum()), int((y_labeled == 0).sum())
 
+    field_used, reach = False, None
+
     def result(choice, vec, switched, reason, default_auc=float("nan"), critical=float("nan"), cands=(), extras=None):
         return LabelResult(score=vec, choice=choice, default=default, switched=switched, reason=reason,
                            n_anomalies=m, n_normal=n, default_auc=default_auc, critical=critical,
-                           candidates=list(cands), extras=extras or {})
+                           candidates=list(cands), extras=extras or {}, label_field=field_used, reach=reach)
 
     if m == 0 or n == 0:
         return result(default, S[:, d], False, "the labeled nodes do not hold both classes")
@@ -272,16 +440,30 @@ def use_labels(
     naive = int(np.argmax(np.maximum(auc, 1.0 - auc))) if allow_flip else int(np.argmax(auc))
     extras["select"] = S[:, naive] * (1.0 if (auc[naive] >= 0.5 or not allow_flip) else -1.0)
     if stack:
-        designs = {"stack": _ranks01(S)}
+        k_folds = max(2, min(folds, m, n))
+        decided = m >= min_labeled and n >= min_labeled      # under the floor nothing is compared: no out-of-fold fits
+        ranks = _ranks01(S)
+        parts = lambda *blocks: np.column_stack(blocks) if len(blocks) > 1 else blocks[0]
+        tail, nested = (), None
+        splits = label_splits(y_labeled, k_folds, seed)
+        if label_field and edge_index is not None and splits is not None:
+            if field_reach is not None:
+                reach = label_reach(edge_index, S.shape[0], labeled, splits)
+            if reach is None or reach[0] - reach[1] <= field_reach:
+                lf = LabelField(edge_index, S.shape[0], labeled, y_labeled, splits)
+                tail, nested = (lf.design(),), (lf.nested() if decided else None)
+                field_used = True
+                del lf
+        designs = {"stack": parts(ranks, *tail)}
         if features is not None:
-            designs["stack+features"] = np.column_stack([designs["stack"], _standardize(features)])
-        fitted = {tag: stacked_scores(X, labeled, y_labeled, folds=max(2, min(folds, m, n)), seed=seed)
+            designs["stack+features"] = parts(ranks, _standardize(features), *tail)
+        fitted = {tag: stacked_scores(X, labeled, y_labeled, folds=k_folds, seed=seed, nested=nested, out_of_fold=decided)
                   for tag, X in designs.items()}
         if forest and features is not None and edge_index is not None:
             feats = np.asarray(features, dtype=np.float64)
-            X_forest = np.column_stack([designs["stack"], feats, neighbor_means(feats, edge_index)])
-            fitted["forest"] = forest_scores(X_forest, labeled, y_labeled, folds=max(2, min(folds, m, n)), seed=seed,
-                                             n_jobs=n_jobs)
+            X_forest = parts(ranks, feats, neighbor_means(feats, edge_index), *tail)
+            fitted["forest"] = forest_scores(X_forest, labeled, y_labeled, folds=k_folds, seed=seed, n_jobs=n_jobs,
+                                             nested=nested, out_of_fold=decided)
         for tag, (full, oof) in fitted.items():
             extras[tag] = full
             if oof is not None:

@@ -10,8 +10,9 @@ from sklearn.metrics import roc_auc_score
 
 from conftest import ROOT
 
-from ebgad.labels import (LABEL_ALPHA, auc_components, forest_scores, neighbor_means, paired_auc_difference,
-                          reveal_labels, stacked_scores, use_labels)
+from ebgad.labels import (LABEL_ALPHA, LABEL_REACH, LabelField, auc_components, forest_scores, label_reach,
+                          label_splits, neighbor_means, normalized_adjacency, paired_auc_difference, reveal_labels,
+                          stacked_scores, use_labels)
 
 
 def toy(n=3000, rate=0.05, seed=0):
@@ -258,6 +259,142 @@ def test_stacked_scores_cross_validation():
     assert none is None                                    # two anomalies cannot fill five folds
 
 
+# ---------------------------------------------------------------- the label field
+
+def clustered_anomalies(n=1500, blocks=30, seed=11):
+    """Anomalies fill two communities of a graph (four links inside the community, one anywhere); nothing else tells them apart."""
+    rng = np.random.default_rng(seed)
+    block = rng.integers(0, blocks, n)
+    members = [np.where(block == b)[0] for b in range(blocks)]
+    y = (block < 2).astype(int)
+    dst = np.concatenate([np.append(rng.choice(members[block[i]], 4), rng.integers(0, n)) for i in range(n)])
+    return y, np.array([np.repeat(np.arange(n), 5), dst])
+
+
+def test_label_field_is_the_template_of_the_labels():
+    y, edges = clustered_anomalies(n=300, blocks=6)
+    n = len(y)
+    idx, lab = labeled_sample(y, 20, 60)
+    lf = LabelField(edges, n, idx, lab, label_splits(lab, 5, 0), bandwidths=(0.5,))
+    S = normalized_adjacency(edges, n).toarray()
+    np.testing.assert_allclose(S, S.T)
+    T = 0.25 * np.linalg.inv(0.25 * np.eye(n) + np.eye(n) - S)          # gamma^2 (gamma^2 I + L)^-1, gamma = 0.5
+    va, vn = np.zeros(n), np.zeros(n)
+    va[idx[lab == 1]], vn[idx[lab == 0]] = 1.0, 1.0
+    np.testing.assert_allclose(lf.fields[0, 0].sum(axis=0), T @ va, atol=1e-5)     # the folds add up to all labels
+    np.testing.assert_allclose(lf.fields[0, 1].sum(axis=0), T @ vn, atol=1e-5)
+    K = lf.columns()
+    assert K.shape == (n, 3) and K.min() > -0.5 and K.max() <= 0.5                 # centered ranks
+    za, zn = T @ va, T @ vn
+    for col, v in zip(K.T, (za, zn, za / (za + zn))):
+        assert np.corrcoef(col, np.argsort(np.argsort(v)))[0, 1] > 0.999
+    np.testing.assert_array_equal(lf.columns(rows=idx[:7]), K[idx[:7]])
+
+
+def test_label_field_never_sees_a_node_own_label():
+    y, edges = clustered_anomalies()
+    idx, lab = labeled_sample(y, 30, 300)
+    splits = label_splits(lab, 5, 0)
+    lf = LabelField(edges, len(y), idx, lab, splits)
+    K, N = lf.design(), lf.nested()
+    assert K.shape == (len(y), 12) and N.shape == (5, len(idx), 12)
+    held = splits[2][1]
+    flipped = lab.copy()
+    flipped[held] = 1 - flipped[held]                        # every label of fold 2 turned around, same folds
+    lf2 = LabelField(edges, len(y), idx, flipped, splits)
+    K2, N2 = lf2.design(), lf2.nested()
+    np.testing.assert_array_equal(K2[idx[held]], K[idx[held]])                     # their own rows do not move
+    assert not np.array_equal(K2[idx[splits[0][1]]], K[idx[splits[0][1]]])         # the other labeled rows do,
+    unlabeled = np.setdiff1d(np.arange(len(y)), idx)
+    assert not np.array_equal(K2[unlabeled], K[unlabeled])                         # and so do the unlabeled ones
+    np.testing.assert_array_equal(N2[2], N[2])               # the fit that holds out fold 2 trains on rows without its labels
+    for other in (0, 1, 3, 4):                               # and a training row never holds its own label
+        np.testing.assert_array_equal(N2[other][held], N[other][held])
+    rows = splits[4][1]
+    np.testing.assert_array_equal(N[1][rows], lf.columns((1, 4), idx[rows]))
+    np.testing.assert_array_equal(K[idx[rows]], lf.columns((4,), idx[rows]))
+    np.testing.assert_array_equal(K[unlabeled], lf.columns(rows=unlabeled))
+
+
+def test_out_of_fold_fits_train_on_the_nested_rows():
+    from sklearn.ensemble import RandomForestClassifier
+    from ebgad.labels import _fit_logistic
+    y, edges = clustered_anomalies()
+    rng = np.random.default_rng(13)
+    X0 = rng.standard_normal((len(y), 2))
+    idx, lab = labeled_sample(y, 30, 300)
+    splits = label_splits(lab, 5, 0)
+    lf = LabelField(edges, len(y), idx, lab, splits)
+    X, N = np.column_stack([X0, lf.design()]), lf.nested()
+    full, oof = stacked_scores(X, idx, lab, nested=N)
+    f_full, f_oof = forest_scores(X, idx, lab, nested=N)
+    expect, f_expect = np.zeros(len(idx)), np.zeros(len(idx))
+    for f, (train, held) in enumerate(splits):
+        Xtr = np.column_stack([X0[idx[train]], N[f][train]])
+        expect[held] = _fit_logistic(Xtr, lab[train]).decision_function(X[idx[held]])
+        f_expect[held] = RandomForestClassifier(random_state=0).fit(Xtr, lab[train]).predict_proba(X[idx[held]])[:, 1]
+    np.testing.assert_allclose(oof, expect, rtol=1e-9, atol=1e-12)
+    np.testing.assert_allclose(f_oof, f_expect, rtol=1e-9, atol=1e-12)
+    plain_full, plain_oof = stacked_scores(X, idx, lab)
+    np.testing.assert_array_equal(plain_full, full)          # the fit on every labeled node is the same,
+    assert not np.allclose(plain_oof, oof)                   # the out-of-fold fits are not
+    assert roc_auc_score(lab, oof) > 0.9
+    assert stacked_scores(X, idx, lab, out_of_fold=False)[1] is None
+    assert forest_scores(X, idx, lab, out_of_fold=False)[1] is None
+
+
+def test_label_field_in_the_rule():
+    y, edges = clustered_anomalies()
+    rng = np.random.default_rng(12)
+    pool = {"noise": rng.standard_normal(len(y)), "noise2": rng.standard_normal(len(y))}
+    x = rng.standard_normal((len(y), 3))
+    idx, lab = labeled_sample(y, 30, 300)
+    out = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges, label_field=True)
+    assert out.label_field and out.as_dict()["label_field"] and out.switched
+    assert heldout_auc(y, out.score, idx) > 0.9
+    off = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges)           # an option: off unless asked for
+    assert not off.label_field and off.reach is None
+    assert max(heldout_auc(y, off.extras[tag], idx) for tag in ("stack", "stack+features", "forest")) < 0.65
+    # without node features the stack gets it as well
+    assert not use_labels(pool, "noise", idx, lab, edge_index=edges).label_field
+    asked = use_labels(pool, "noise", idx, lab, edge_index=edges, label_field=True)
+    assert asked.label_field and asked.switched and asked.choice == "stack"
+    assert heldout_auc(y, asked.score, idx) > 0.9
+    assert not use_labels(pool, "noise", idx, lab, features=x, label_field=True).label_field   # no edges, no field
+    # one labeled anomaly cannot be left out of its own column: no field, and nothing is decided
+    few = use_labels(pool, "noise", *labeled_sample(y, 1, 50), features=x, edge_index=edges, label_field=True)
+    assert not few.label_field and not few.switched
+    # under the floor the field is in the unguarded readings and nothing is compared
+    some = use_labels(pool, "noise", *labeled_sample(y, 3, 50), features=x, edge_index=edges, label_field=True)
+    assert some.label_field and not some.switched and not some.candidates and "forest" in some.extras
+
+
+def test_label_field_needs_labels_that_reach():
+    """Labels from one part of the graph only: the field would be empty where it is applied, so it is left out."""
+    y, edges = clustered_anomalies()
+    n = len(y)
+    y2, edges2 = np.concatenate([y, y]), np.column_stack([edges, edges + n])      # a second copy, not linked to the first
+    rng = np.random.default_rng(14)
+    pool = {"noise": rng.standard_normal(2 * n), "noise2": rng.standard_normal(2 * n)}
+    x = rng.standard_normal((2 * n, 3))
+    idx, lab = labeled_sample(y, 30, 300)                                          # labels in the first copy only
+    q = label_reach(edges2, 2 * n, idx, label_splits(lab, 5, 0))
+    assert q[0] > 0.5 and q[1] < 0.05
+    out = use_labels(pool, "noise", idx, lab, features=x, edge_index=edges2, label_field=True)
+    assert not out.label_field and out.reach == pytest.approx(q) and out.as_dict()["reach"] == pytest.approx(list(q))
+    assert use_labels(pool, "noise", idx, lab, features=x, edge_index=edges2, label_field=True, field_reach=None).label_field
+    # labels drawn from both copies reach both: the field is used
+    idx2, lab2 = labeled_sample(y2, 60, 600)
+    both = use_labels(pool, "noise", idx2, lab2, features=x, edge_index=edges2, label_field=True)
+    assert both.label_field and both.reach[0] - both.reach[1] <= LABEL_REACH
+    # brute force on a small graph: two triangles and a pair; one triangle and the pair hold the labels
+    e = np.array([[0, 1, 2, 3, 4, 5, 6], [1, 2, 0, 4, 5, 3, 7]])
+    splits = [(np.array([1, 2]), np.array([0])), (np.array([0, 2]), np.array([1])), (np.array([0, 1]), np.array([2]))]
+    q_u, q_l = label_reach(e, 8, np.array([0, 1, 6]), splits)
+    assert q_u == pytest.approx(3 / 5)             # of the unlabeled 2, 3, 4, 5, 7 the second triangle is not reached
+    assert q_l == pytest.approx(1 / 3)             # node 6 has no labeled node of another fold in its component
+
+
 def test_input_checks():
     y, bank = toy()
     with pytest.raises(KeyError):
@@ -287,6 +424,18 @@ def test_entry_point_with_labels(pipeline, tmp_path):
     _, plain, _ = pipeline("sbm1500_s0", sub="plain")
     for key in plain:
         np.testing.assert_array_equal(plain[key], scores[key])
+
+
+def test_entry_point_label_field_option(pipeline):
+    args = ["--label-frac", "0.5", "--label-seed", "1"]
+    on, _, text = pipeline("sbm1500_s0", args + ["--label-field"], sub="on")
+    assert on["labels"]["label_field"] and "label field" in text
+    both, _, _ = pipeline("sbm1500_s0", args + ["--label-features", "--label-field"], sub="both")
+    assert both["labels"]["label_field"]
+    features_only, _, _ = pipeline("sbm1500_s0", args + ["--label-features"], sub="features")
+    assert not features_only["labels"]["label_field"]         # the field is an option, also with the node features
+    plain, _, _ = pipeline("sbm1500_s0", args, sub="plain")
+    assert not plain["labels"]["label_field"]
 
 
 def test_label_fraction_study_runs(pipeline, tmp_path):
