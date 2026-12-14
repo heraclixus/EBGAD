@@ -1,8 +1,8 @@
 """What do a few labels buy? The rule of ebgad/labels.py on score dumps, at several label fractions.
 
 Usage: PYTHONPATH=. python ebgad/experiments/label_fraction.py RESULTS_DIR [dataset ...]
-       [--fracs 0.005,0.01,0.02,0.05,0.1,0.2] [--draws 20] [--features] [--alpha 0.5] [--min-labeled 5]
-       [--graphs DIR] [--members] [--jobs N] [--out FILE.json]
+       [--fracs 0.005,0.01,0.02,0.05,0.1,0.2] [--draws 20] [--features] [--field] [--alpha 0.5]
+       [--min-labeled 5] [--graphs DIR] [--members] [--jobs N] [--out FILE.json]
 
 RESULTS_DIR holds the <dataset>.json and <dataset>_scores.npz files written by run_ebgad.py. For every fraction,
 that share of the evaluable nodes is labeled at random (so the number of labeled anomalies varies, and can be 0),
@@ -18,6 +18,10 @@ the draws:
   forest  random forest on the bank, the node features and their neighbor means, no check (with --features)
   plain   random forest on the node features and their neighbor means alone, no check (with --features): a
           supervised baseline that uses nothing of this package
+
+With --field every fitted model of the rule (stack, +feat, forest) also sees the label field of ebgad/labels.py,
+as with run_ebgad.py --label-field; without --features the datasets are then loaded for their edges. The plain
+forest never sees it.
 
 "switch" is the share of draws in which the rule left the label-free selection, and "below" the share of draws
 in which the rule ended more than one AUROC point under the label-free selection ("switch_strict" and
@@ -71,20 +75,23 @@ def node_features(name, y_dump, graphs=None):
 
 
 def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled, members=False, jobs=None, seed_offset=17,
-          graphs=None):
+          graphs=None, label_field=False):
     z = np.load(os.path.join(results_dir, name + "_scores.npz"))
     with open(os.path.join(results_dir, name + ".json")) as fh:
         default = json.load(fh)["selected"]
     y = z["y"].astype(int)
     scores = {k: z[k] for k in z.files if k not in ("y", "labeled") and not k.startswith("LABELS")}
-    features, edge_index = node_features(name, y, graphs) if with_features else (None, None)
+    features, edge_index = node_features(name, y, graphs) if with_features or label_field else (None, None)
+    if not with_features:
+        features = None                                    # only the edges are used, for the label field
     plain_design = np.column_stack([features, neighbor_means(features, edge_index)]) if features is not None else None
     evaluable = (y == 0) | (y == 1)
     held_all = np.where(evaluable)[0]
     auc = lambda s, test: 100.0 * roc_auc_score(y[test], np.nan_to_num(s[test]))
     rec = {"n": int(evaluable.sum()), "anomaly_rate": float(100 * (y[evaluable] == 1).mean()), "bank": len(scores),
            "default": default, "features": features is not None, "draws": draws, "alpha": alpha,
-           "min_labeled": min_labeled, "seed_offset": seed_offset, "fracs": {}}
+           "min_labeled": min_labeled, "seed_offset": seed_offset, **({"label_field": False} if label_field else {}),
+           "fracs": {}}
     for p in fracs:
         cells = {k: [] for k in ("free", "rule", "strict", "select", "stack", "+feat", "forest", "plain", "n_anomalies",
                                  "switch", "switch_strict")}
@@ -94,7 +101,9 @@ def study(results_dir, name, fracs, draws, with_features, alpha, min_labeled, me
             test = evaluable.copy()
             test[labeled] = False
             out = use_labels(scores, default, labeled, y_lab, features=features, edge_index=edge_index, alpha=alpha,
-                             min_labeled=min_labeled, members=members, n_jobs=jobs)
+                             min_labeled=min_labeled, members=members, n_jobs=jobs, label_field=label_field)
+            if out.label_field:
+                rec["label_field"] = True                   # the fitted models saw the label field (key absent without --field)
             cells["n_anomalies"].append(out.n_anomalies)
             cells["switch"].append(float(out.switched))
             cells["free"].append(auc(scores[default], test))
@@ -127,6 +136,8 @@ def main():
     ap.add_argument("--draws", type=int, default=20)
     ap.add_argument("--features", action="store_true",
                     help="offer the models that see the node features, and report the plain forest (loads the datasets)")
+    ap.add_argument("--field", action="store_true",
+                    help="every fitted model also sees the label field (loads the datasets for their edges)")
     ap.add_argument("--graphs", default=None, metavar="DIR",
                     help="with --features: folder of the graph files <dataset>.npz, for runs made on graph files")
     ap.add_argument("--alpha", type=float, default=LABEL_ALPHA, help="level of the rule's bound (0.05: strict)")
@@ -143,7 +154,8 @@ def main():
     results = {}
     for name in names:
         rec = study(args.results_dir, name, fracs, args.draws, args.features, args.alpha, args.min_labeled,
-                    args.members, args.jobs, args.seed_offset, args.graphs)
+                    args.members, args.jobs, args.seed_offset, args.graphs,
+                    args.field)
         results[name] = rec
         print("%-19s n=%-7d anomalies %4.1f%%  bank %d  label-free selection: %s%s" % (
             name, rec["n"], rec["anomaly_rate"], rec["bank"], rec["default"], "" if not args.features or rec["features"] else "  (no features)"))

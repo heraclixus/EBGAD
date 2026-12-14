@@ -473,3 +473,28 @@ def test_label_fraction_study_with_features(tmp_path):
     cell = rec["fracs"]["0.5"]
     assert rec["features"] and {"forest", "plain", "+feat"} <= set(cell)
     assert cell["plain"] != cell["free"] and cell["forest"] != cell["free"]
+    assert "label_field" not in rec                           # the label field is an option of the study as well
+    again = subprocess.run([sys.executable, os.path.join(ROOT, "ebgad", "experiments", "label_fraction.py"),
+                            str(tmp_path / "dump"), "--fracs", "0.5", "--draws", "2", "--features", "--field",
+                            "--graphs", str(tmp_path), "--out", str(tmp_path / "features_field.json")],
+                           capture_output=True, text=True, env=env, cwd=ROOT)
+    assert again.returncode == 0, again.stderr[-2000:]
+    with_field = json.load(open(tmp_path / "features_field.json"))["toy"]
+    assert with_field["label_field"] and with_field["fracs"]["0.5"]["plain"] == cell["plain"]
+    assert with_field["fracs"]["0.5"]["forest"] != cell["forest"]
+    # --field without --features: the stack sees the label field and no model sees the node features
+    third = subprocess.run([sys.executable, os.path.join(ROOT, "ebgad", "experiments", "label_fraction.py"),
+                            str(tmp_path / "dump"), "--fracs", "0.5", "--draws", "2", "--field",
+                            "--graphs", str(tmp_path), "--out", str(tmp_path / "rule_field.json")],
+                           capture_output=True, text=True, env=env, cwd=ROOT)
+    assert third.returncode == 0, third.stderr[-2000:]
+    only_field = json.load(open(tmp_path / "rule_field.json"))["toy"]
+    assert only_field["label_field"] and not only_field["features"]
+    assert only_field["fracs"]["0.5"]["plain"] == only_field["fracs"]["0.5"]["free"]      # no plain forest without features
+    table = subprocess.run([sys.executable, os.path.join(ROOT, "ebgad", "experiments", "label_table.py"), str(out),
+                            "--features", str(out), "--field", str(tmp_path / "rule_field.json"),
+                            "--features-field", str(tmp_path / "features_field.json")],
+                           capture_output=True, text=True, env=env, cwd=ROOT)
+    assert table.returncode == 0, table.stderr[-2000:]
+    assert "the rule with the node features and the label field" in table.stdout
+    assert table.stdout.count("What the label field adds") == 2

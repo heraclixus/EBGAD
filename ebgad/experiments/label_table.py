@@ -1,8 +1,10 @@
 """Tables of the label-fraction studies written by label_fraction.py --out.
 
-Usage: python ebgad/experiments/label_table.py RULE.json [--features FEATURES.json]
+Usage: python ebgad/experiments/label_table.py RULE.json [--features FEATURES.json] [--field RULE_FIELD.json]
+                                               [--features-field FEATURES_FIELD.json]
 
-RULE.json is the study with the default rule and FEATURES.json the one run with --features. Each holds the rule
+RULE.json is the study with the default rule and FEATURES.json the one run with --features; RULE_FIELD.json and
+FEATURES_FIELD.json are the same two studies run with --field (the label field, an option). Each holds the rule
 at the default evidence bar and at the strict one (alpha 0.05). AUROC (%) on the nodes that were not labeled:
 
   1. per dataset, the label-free selection (on the nodes held out at the smallest fraction) and the rule at
@@ -10,9 +12,11 @@ at the default evidence bar and at the strict one (alpha 0.05). AUROC (%) on the
   2. the same with the node features offered to the rule (with --features), and next to it a random forest on
      the features and their neighbor means alone, which uses nothing of this package
   3. gain over the label-free selection, mean over the datasets with the worst dataset in brackets, for the
-     rule at both bars, for the readings that use the labels without a check, and for the plain forest
+     rule at both bars, for the readings that use the labels without a check, for the plain forest, and for the
+     rule and the forest with the label field (with --field, --features-field)
   4. the share of draws in which the rule ended more than one point under the label-free selection
   5. the mean number of labeled anomalies behind every cell
+  6. with --field or --features-field: per dataset, the rule with the label field minus the rule without it
 """
 import argparse
 import json
@@ -69,13 +73,28 @@ def gain_row(tag, res, key):
     print("| %s | %s |" % (tag, " | ".join(cells)))
 
 
+def difference(with_field, without):
+    """One row per dataset: the rule of ``with_field`` minus the rule of ``without`` (the same draws)."""
+    fracs = fractions(without)
+    header(["Dataset"], fracs)
+    rows = {name: [with_field[name]["fracs"][f]["rule"] - r["fracs"][f]["rule"] for f in fracs]
+            for name, r in without.items() if name in with_field}
+    for name, row in rows.items():
+        print("| %s | %s |" % (NAMES.get(name, name), " | ".join("%+.1f" % (round(v, 1) + 0.0) for v in row)))
+    print("| **Mean** | %s |" % " | ".join("%+.1f" % (round(v, 1) + 0.0) for v in np.mean(list(rows.values()), axis=0)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("rule")
     ap.add_argument("--features", default=None)
+    ap.add_argument("--field", default=None, help="the study without --features run with --field")
+    ap.add_argument("--features-field", default=None, help="the study with --features run with --field")
     args = ap.parse_args()
     rule = load(args.rule)
     features = load(args.features) if args.features else None
+    rule_field = load(args.field) if args.field else None
+    features_field = load(args.features_field) if args.features_field else None
 
     per_dataset(rule)
     if features:
@@ -90,6 +109,8 @@ def main():
         gain_row("the rule at the strict bar (alpha 0.05)", rule, "strict")
     gain_row("best member on the labeled nodes, no check", rule, "select")
     gain_row("stack, no check", rule, "stack")
+    if rule_field:
+        gain_row("the rule with the label field", rule_field, "rule")
     if features:
         gain_row("the rule with the node features", features, "rule")
         if has(features, "strict"):
@@ -99,6 +120,12 @@ def main():
             gain_row("forest on bank, features and neighbor means, no check", features, "forest")
         if has(features, "plain"):
             gain_row("plain forest on features and neighbor means, no check", features, "plain")
+    if features_field:
+        gain_row("the rule with the node features and the label field", features_field, "rule")
+        if has(features_field, "strict"):
+            gain_row("the rule with the node features and the label field at the strict bar", features_field, "strict")
+        if has(features_field, "forest"):
+            gain_row("forest on bank, features, neighbor means and label field, no check", features_field, "forest")
     if has(rule, "below"):
         print("\nDraws in which the rule ended more than one point under the label-free selection:\n")
         header(["Rule"], fractions(rule))
@@ -109,10 +136,20 @@ def main():
             below_row("with the node features", features)
         if has(features, "below_strict"):
             below_row("with the node features, at the strict bar", features, "below_strict")
+        if has(rule_field, "below"):
+            below_row("with the label field", rule_field)
+        if has(features_field, "below"):
+            below_row("with the node features and the label field", features_field)
     print("\nLabeled anomalies (mean over the draws):\n")
     header(["Dataset"], fractions(rule))
     for name, r in rule.items():
         print("| %s | %s |" % (NAMES.get(name, name), " | ".join("%.1f" % r["fracs"][f]["n_anomalies"] for f in r["fracs"])))
+    if rule_field:
+        print("\nWhat the label field adds: the rule with it minus the rule without it, no node features:\n")
+        difference(rule_field, rule)
+    if features_field and features:
+        print("\nWhat the label field adds: the rule with it minus the rule without it, with the node features:\n")
+        difference(features_field, features)
 
 
 if __name__ == "__main__":
