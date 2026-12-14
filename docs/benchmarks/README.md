@@ -17,6 +17,8 @@ stored here: rerun the command to get `<dataset>_scores.npz`.
 | `edge_structure.json` | what the stored graphs hold | `python tools/edge_stats.py NAME` |
 | `labels/rule.json` | the label-fraction study, default rule; holds the strict bar as well | `PYTHONPATH=. python ebgad/experiments/label_fraction.py RESULTS_DIR NAME ...`, on the folder of the label-free runs; 20 draws, and `--draws 5` for `dgraph` |
 | `labels/features.json` | the same with the node features offered, and the plain forest | `... --features` |
+| `labels/rule_field.json` | the default study with the label field, an option | `... --field` |
+| `labels/features_field.json` | the study with the node features and the label field | `... --features --field` |
 | `labels/paper_pools.json` | the rule on the score pools of the paper's runs (Weibo, Facebook, T-Finance) | needs the dumps of the `neurips2026` tag |
 
 The datasets are those of the tables in `docs/` (see `DATA.md` for the files); `dgraph` is the full graph of 3.7
@@ -34,5 +36,6 @@ PYTHONPATH=. python ebgad/experiments/benchmark_table.py docs/benchmarks/label_f
     --compare docs/benchmarks/count_weights docs/benchmarks/affinity_weights
 PYTHONPATH=. python ebgad/experiments/benchmark_table.py docs/benchmarks/modes_fit
 PYTHONPATH=. python ebgad/experiments/label_table.py docs/benchmarks/labels/rule.json \
-    --features docs/benchmarks/labels/features.json
+    --features docs/benchmarks/labels/features.json \
+    --field docs/benchmarks/labels/rule_field.json --features-field docs/benchmarks/labels/features_field.json
 ```

@@ -1,0 +1,1650 @@
+{
+ "weibo": {
+  "n": 8405,
+  "anomaly_rate": 4.128494943486021,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 80.25836028109491,
+    "rule": 80.25836028109491,
+    "strict": 80.25836028109491,
+    "select": 89.24637574574727,
+    "stack": 91.08499411897286,
+    "+feat": 85.45100151802542,
+    "forest": 89.42726299233988,
+    "plain": 87.58271342849574,
+    "n_anomalies": 1.45,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.01": {
+    "free": 80.27052319983386,
+    "rule": 83.16249891534181,
+    "strict": 81.01058071871458,
+    "select": 93.69182230367434,
+    "stack": 93.61015071163186,
+    "+feat": 84.48279750564127,
+    "forest": 92.89027556589102,
+    "plain": 90.80941512753301,
+    "n_anomalies": 3.35,
+    "switch": 0.2,
+    "switch_strict": 0.05,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 2,
+     "stack": 2
+    }
+   },
+   "0.02": {
+    "free": 80.25726576652457,
+    "rule": 92.8672792166337,
+    "strict": 84.71746517984356,
+    "select": 94.95065860069596,
+    "stack": 94.99224048324609,
+    "+feat": 82.62892654755117,
+    "forest": 94.12295094762047,
+    "plain": 93.5831645307507,
+    "n_anomalies": 7.05,
+    "switch": 0.85,
+    "switch_strict": 0.3,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 7,
+     "stack": 10
+    }
+   },
+   "0.05": {
+    "free": 80.2580815222929,
+    "rule": 95.36197203977846,
+    "strict": 95.37595063484628,
+    "select": 95.18994650060888,
+    "stack": 95.62608530543427,
+    "+feat": 84.17863926472101,
+    "forest": 94.68236976213682,
+    "plain": 94.35552290562109,
+    "n_anomalies": 17.8,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 10,
+     "stack": 10
+    }
+   },
+   "0.1": {
+    "free": 80.27606778657608,
+    "rule": 95.5289517454329,
+    "strict": 95.5289517454329,
+    "select": 95.3859196526449,
+    "stack": 95.72896751753697,
+    "+feat": 86.2622471408868,
+    "forest": 95.39418431840214,
+    "plain": 95.02040212109686,
+    "n_anomalies": 35.0,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 9,
+     "forest": 11
+    }
+   },
+   "0.2": {
+    "free": 80.27744439693876,
+    "rule": 95.58643521016845,
+    "strict": 95.58643521016845,
+    "select": 95.33561530033072,
+    "stack": 95.79519133449426,
+    "+feat": 88.17872893457543,
+    "forest": 95.41251412030134,
+    "plain": 95.28779708201589,
+    "n_anomalies": 72.1,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 10,
+     "stack": 10
+    }
+   }
+  }
+ },
+ "reddit": {
+  "n": 10984,
+  "anomaly_rate": 3.332119446467589,
+  "bank": 32,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 44.876463781759895,
+    "rule": 45.19758643277061,
+    "strict": 44.876463781759895,
+    "select": 51.81447463892194,
+    "stack": 50.77487708482313,
+    "+feat": 50.210030892331154,
+    "forest": 51.9351301282202,
+    "plain": 52.04229198460964,
+    "n_anomalies": 2.05,
+    "switch": 0.05,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 1
+    }
+   },
+   "0.01": {
+    "free": 44.86345843810791,
+    "rule": 46.62359766947911,
+    "strict": 46.13368601266994,
+    "select": 51.17575328940971,
+    "stack": 53.23990517346046,
+    "+feat": 51.755015103940764,
+    "forest": 53.747468067948134,
+    "plain": 53.547828992027405,
+    "n_anomalies": 3.45,
+    "switch": 0.15,
+    "switch_strict": 0.1,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 2,
+     "stack": 1
+    }
+   },
+   "0.02": {
+    "free": 44.92311033950049,
+    "rule": 49.86996879350413,
+    "strict": 47.324415619312965,
+    "select": 55.391832076762455,
+    "stack": 55.31486896144514,
+    "+feat": 52.15050250629817,
+    "forest": 55.183663594159384,
+    "plain": 54.717258296968225,
+    "n_anomalies": 6.4,
+    "switch": 0.5,
+    "switch_strict": 0.2,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 4,
+     "stack": 4,
+     "stack+features": 2
+    }
+   },
+   "0.05": {
+    "free": 44.86277285476542,
+    "rule": 56.99914966766431,
+    "strict": 50.88481566138999,
+    "select": 56.841979452049905,
+    "stack": 59.816075252043596,
+    "+feat": 54.469181161304085,
+    "forest": 57.93051934189191,
+    "plain": 57.09910158616842,
+    "n_anomalies": 17.55,
+    "switch": 0.8,
+    "switch_strict": 0.4,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 10,
+     "forest": 3,
+     "stack+features": 3
+    }
+   },
+   "0.1": {
+    "free": 44.894801820755816,
+    "rule": 60.092789793091455,
+    "strict": 56.225760221450024,
+    "select": 60.27506029848329,
+    "stack": 63.644087651423376,
+    "+feat": 58.878380479922576,
+    "forest": 60.16791300869396,
+    "plain": 59.18187442751531,
+    "n_anomalies": 36.4,
+    "switch": 0.85,
+    "switch_strict": 0.65,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 11,
+     "forest": 5,
+     "stack+features": 1
+    }
+   },
+   "0.2": {
+    "free": 44.969569338847386,
+    "rule": 66.14166755292588,
+    "strict": 64.01208272066648,
+    "select": 61.29982589279621,
+    "stack": 67.38857081449775,
+    "+feat": 62.897521842793765,
+    "forest": 63.10148289300044,
+    "plain": 61.70523232286216,
+    "n_anomalies": 72.7,
+    "switch": 1.0,
+    "switch_strict": 0.9,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 3,
+     "stack": 14,
+     "stack+features": 3
+    }
+   }
+  }
+ },
+ "amazon": {
+  "n": 10224,
+  "anomaly_rate": 6.778169014084508,
+  "bank": 32,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 69.60166401927628,
+    "rule": 73.61445409369446,
+    "strict": 69.60166401927628,
+    "select": 61.614726998182945,
+    "stack": 61.99568786565966,
+    "+feat": 87.58501687988522,
+    "forest": 81.98061660250977,
+    "plain": 84.90629302876235,
+    "n_anomalies": 3.4,
+    "switch": 0.2,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 4
+    }
+   },
+   "0.01": {
+    "free": 69.59155684689873,
+    "rule": 87.31505517829518,
+    "strict": 74.682497677085,
+    "select": 69.92476262257222,
+    "stack": 66.1812383011668,
+    "+feat": 91.12723391325424,
+    "forest": 88.55106381303878,
+    "plain": 90.00307263754256,
+    "n_anomalies": 6.6,
+    "switch": 0.85,
+    "switch_strict": 0.25,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 13,
+     "forest": 4
+    }
+   },
+   "0.02": {
+    "free": 69.57176247653703,
+    "rule": 91.73474284632964,
+    "strict": 87.32880797541037,
+    "select": 73.64600587559259,
+    "stack": 72.74595126693131,
+    "+feat": 92.32548841034769,
+    "forest": 91.62130176885549,
+    "plain": 92.29078032591073,
+    "n_anomalies": 12.9,
+    "switch": 1.0,
+    "switch_strict": 0.85,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 15,
+     "forest": 5
+    }
+   },
+   "0.05": {
+    "free": 69.55547938985498,
+    "rule": 94.11712021973071,
+    "strict": 94.00492721080941,
+    "select": 75.80528303340566,
+    "stack": 78.09537444004883,
+    "+feat": 94.422368213625,
+    "forest": 93.78832177360542,
+    "plain": 94.29759004680241,
+    "n_anomalies": 34.2,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 10,
+     "forest": 10
+    }
+   },
+   "0.1": {
+    "free": 69.63970213069089,
+    "rule": 95.16629754248109,
+    "strict": 95.02466480177125,
+    "select": 75.91887810607878,
+    "stack": 79.90367587249571,
+    "+feat": 95.39166436965891,
+    "forest": 94.73350120376769,
+    "plain": 95.33673476553132,
+    "n_anomalies": 66.95,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 13,
+     "forest": 7
+    }
+   },
+   "0.2": {
+    "free": 69.55120738595355,
+    "rule": 96.11862199830156,
+    "strict": 96.11862199830156,
+    "select": 75.87263602264275,
+    "stack": 81.44027454054648,
+    "+feat": 96.26308860582961,
+    "forest": 95.49158342144936,
+    "plain": 95.88189130757836,
+    "n_anomalies": 138.15,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 17,
+     "forest": 3
+    }
+   }
+  }
+ },
+ "yelpchi": {
+  "n": 23831,
+  "anomaly_rate": 5.1067936721077585,
+  "bank": 28,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 46.19962518177859,
+    "rule": 62.61845651823582,
+    "strict": 53.642433776920555,
+    "select": 69.47273476798445,
+    "stack": 71.92155860800901,
+    "+feat": 68.53855885000691,
+    "forest": 74.58233499430095,
+    "plain": 74.87846055388339,
+    "n_anomalies": 5.4,
+    "switch": 0.6,
+    "switch_strict": 0.3,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 5,
+     "forest": 5,
+     "stack+features": 2
+    }
+   },
+   "0.01": {
+    "free": 46.19857014169585,
+    "rule": 74.45500757140563,
+    "strict": 69.21647783178521,
+    "select": 71.07794225646163,
+    "stack": 73.92562328846037,
+    "+feat": 72.4782706149833,
+    "forest": 76.64227145317226,
+    "plain": 77.36502404024684,
+    "n_anomalies": 11.35,
+    "switch": 0.95,
+    "switch_strict": 0.75,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 12,
+     "stack+features": 4,
+     "stack": 3
+    }
+   },
+   "0.02": {
+    "free": 46.19585894500416,
+    "rule": 77.85728122247319,
+    "strict": 76.57451946606838,
+    "select": 71.89402243428232,
+    "stack": 75.14674363984025,
+    "+feat": 74.8224797832848,
+    "forest": 79.94628148044976,
+    "plain": 80.23593573372825,
+    "n_anomalies": 22.5,
+    "switch": 1.0,
+    "switch_strict": 0.95,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 10,
+     "stack+features": 7,
+     "stack": 3
+    }
+   },
+   "0.05": {
+    "free": 46.15277184693914,
+    "rule": 83.88486708622976,
+    "strict": 83.69256192341228,
+    "select": 73.48352673740617,
+    "stack": 79.1416955435777,
+    "+feat": 81.92600187628426,
+    "forest": 84.33480111854371,
+    "plain": 84.05954429658094,
+    "n_anomalies": 58.4,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 17,
+     "stack+features": 3
+    }
+   },
+   "0.1": {
+    "free": 46.10529155114047,
+    "rule": 87.06451407266658,
+    "strict": 87.07495495053861,
+    "select": 74.15219477193553,
+    "stack": 82.44955392268785,
+    "+feat": 86.12998744650335,
+    "forest": 87.49196000770209,
+    "plain": 86.51389776150904,
+    "n_anomalies": 120.15,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 13,
+     "stack+features": 7
+    }
+   },
+   "0.2": {
+    "free": 46.05169611827165,
+    "rule": 90.49508040912309,
+    "strict": 90.53363633644004,
+    "select": 74.5463795748367,
+    "stack": 87.16765806685108,
+    "+feat": 90.0620340841657,
+    "forest": 90.79275338286749,
+    "plain": 88.61953544528185,
+    "n_anomalies": 240.6,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 13,
+     "stack+features": 7
+    }
+   }
+  }
+ },
+ "blogcatalog": {
+  "n": 5196,
+  "anomaly_rate": 5.773672055427252,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 57.81995991940373,
+    "rule": 57.81995991940373,
+    "strict": 57.81995991940373,
+    "select": 57.904150970686295,
+    "stack": 57.999643468655776,
+    "+feat": 51.58945579920835,
+    "forest": 65.76412394762494,
+    "plain": 65.32892334756818,
+    "n_anomalies": 1.8,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.01": {
+    "free": 57.83757291958072,
+    "rule": 57.83757291958072,
+    "strict": 57.83757291958072,
+    "select": 64.43270226451524,
+    "stack": 61.25673521520277,
+    "+feat": 51.46747920523302,
+    "forest": 70.1504478539363,
+    "plain": 68.72320326221744,
+    "n_anomalies": 3.25,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.02": {
+    "free": 57.85000211636189,
+    "rule": 64.48300584264558,
+    "strict": 59.79969730346812,
+    "select": 68.56253330330648,
+    "stack": 71.10074058372271,
+    "+feat": 50.52738528231558,
+    "forest": 75.3086615953791,
+    "plain": 73.00466566947225,
+    "n_anomalies": 6.3,
+    "switch": 0.35,
+    "switch_strict": 0.1,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 7
+    }
+   },
+   "0.05": {
+    "free": 57.811454024787416,
+    "rule": 76.71167759867743,
+    "strict": 68.98015719824322,
+    "select": 72.1357448673846,
+    "stack": 76.62804231688344,
+    "+feat": 56.00287736479985,
+    "forest": 80.04889458146343,
+    "plain": 74.39851416860338,
+    "n_anomalies": 15.25,
+    "switch": 0.95,
+    "switch_strict": 0.55,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 7,
+     "forest": 11,
+     "stack+features": 1
+    }
+   },
+   "0.1": {
+    "free": 57.77490043587827,
+    "rule": 85.31846647748546,
+    "strict": 82.75180082387598,
+    "select": 73.96423479712047,
+    "stack": 83.47919260865402,
+    "+feat": 64.22668998450608,
+    "forest": 86.20949704999589,
+    "plain": 76.02303219094449,
+    "n_anomalies": 31.45,
+    "switch": 1.0,
+    "switch_strict": 0.9,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 13,
+     "stack": 7
+    }
+   },
+   "0.2": {
+    "free": 57.765129382128656,
+    "rule": 92.63557808560365,
+    "strict": 92.63557808560365,
+    "select": 74.9694928342874,
+    "stack": 89.0235180744052,
+    "+feat": 74.8814955064863,
+    "forest": 93.09986747691966,
+    "plain": 77.40117399751189,
+    "n_anomalies": 61.5,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 3,
+     "forest": 17
+    }
+   }
+  }
+ },
+ "facebook": {
+  "n": 1081,
+  "anomaly_rate": 2.3126734505087883,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 80.89377442358236,
+    "rule": 80.89377442358236,
+    "strict": 80.89377442358236,
+    "select": 80.11119374922808,
+    "stack": 80.9485487263169,
+    "+feat": 77.98154098724801,
+    "forest": 80.7881759020367,
+    "plain": 80.54627056969517,
+    "n_anomalies": 0.1,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.01": {
+    "free": 80.84779468228508,
+    "rule": 80.84779468228508,
+    "strict": 80.84779468228508,
+    "select": 80.0582450633784,
+    "stack": 81.55086289771943,
+    "+feat": 72.77342552068558,
+    "forest": 81.55394890523714,
+    "plain": 81.05892052031393,
+    "n_anomalies": 0.3,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.02": {
+    "free": 80.80344546413929,
+    "rule": 80.80344546413929,
+    "strict": 80.80344546413929,
+    "select": 81.92041358060183,
+    "stack": 82.55641482791972,
+    "+feat": 69.92148862188819,
+    "forest": 82.05339619456531,
+    "plain": 82.63253733344062,
+    "n_anomalies": 0.45,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.05": {
+    "free": 80.73169456969856,
+    "rule": 80.73169456969856,
+    "strict": 80.73169456969856,
+    "select": 82.2168755807667,
+    "stack": 85.29328923287645,
+    "+feat": 62.8306046796,
+    "forest": 86.29327687703349,
+    "plain": 84.33337476602883,
+    "n_anomalies": 0.8,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.1": {
+    "free": 80.41764750455432,
+    "rule": 80.41764750455432,
+    "strict": 80.41764750455432,
+    "select": 84.87255986550781,
+    "stack": 84.22364860527246,
+    "+feat": 65.9237445362699,
+    "forest": 90.22930948938212,
+    "plain": 87.91541145017382,
+    "n_anomalies": 2.1,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.2": {
+    "free": 80.06873331895623,
+    "rule": 88.63972987225834,
+    "strict": 86.7507548320336,
+    "select": 84.84570386527022,
+    "stack": 91.77591501705948,
+    "+feat": 75.18218214056242,
+    "forest": 95.04228405870893,
+    "plain": 90.50520817314967,
+    "n_anomalies": 4.35,
+    "switch": 0.45,
+    "switch_strict": 0.35,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 6,
+     "forest": 3
+    }
+   }
+  }
+ },
+ "acm": {
+  "n": 16484,
+  "anomaly_rate": 3.6216937636496,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 71.85043384891989,
+    "rule": 71.85043384891989,
+    "strict": 71.85043384891989,
+    "select": 64.623921581596,
+    "stack": 69.99493113118473,
+    "+feat": 49.996976371215695,
+    "forest": 69.3180937449873,
+    "plain": 67.52115137122601,
+    "n_anomalies": 2.7,
+    "switch": 0.0,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {}
+   },
+   "0.01": {
+    "free": 71.86005193007739,
+    "rule": 73.34339716391986,
+    "strict": 71.86005193007739,
+    "select": 70.7873527660545,
+    "stack": 81.02466915760749,
+    "+feat": 53.02826783861758,
+    "forest": 73.8339776735369,
+    "plain": 70.70749575922811,
+    "n_anomalies": 5.35,
+    "switch": 0.15,
+    "switch_strict": 0.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 3
+    }
+   },
+   "0.02": {
+    "free": 71.85032027631334,
+    "rule": 85.08553285315065,
+    "strict": 75.54061868088604,
+    "select": 76.4400276624587,
+    "stack": 88.70495980883037,
+    "+feat": 57.7826953618532,
+    "forest": 79.20008232975272,
+    "plain": 71.95724578590475,
+    "n_anomalies": 12.2,
+    "switch": 0.85,
+    "switch_strict": 0.2,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 15,
+     "forest": 2
+    }
+   },
+   "0.05": {
+    "free": 71.84648847068732,
+    "rule": 92.18850660677825,
+    "strict": 91.3857201030248,
+    "select": 77.67086322494606,
+    "stack": 93.14079915955843,
+    "+feat": 67.62230636555859,
+    "forest": 88.7957178257121,
+    "plain": 76.02136498988003,
+    "n_anomalies": 30.9,
+    "switch": 1.0,
+    "switch_strict": 0.95,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 16,
+     "forest": 4
+    }
+   },
+   "0.1": {
+    "free": 71.78788865410539,
+    "rule": 94.52152446671604,
+    "strict": 94.61972173787433,
+    "select": 77.9198991730914,
+    "stack": 94.94255598178157,
+    "+feat": 77.64311802652622,
+    "forest": 94.17692164490843,
+    "plain": 80.28697345186534,
+    "n_anomalies": 60.35,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 16,
+     "forest": 4
+    }
+   },
+   "0.2": {
+    "free": 71.93019026529188,
+    "rule": 97.1957945869297,
+    "strict": 97.1957945869297,
+    "select": 78.02771804244215,
+    "stack": 96.0074306083454,
+    "+feat": 85.42431772111216,
+    "forest": 97.38150263084447,
+    "plain": 87.44925514486886,
+    "n_anomalies": 120.75,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 4,
+     "forest": 16
+    }
+   }
+  }
+ },
+ "tolokers": {
+  "n": 11758,
+  "anomaly_rate": 21.823439360435447,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 46.024916605584416,
+    "rule": 60.900269766102724,
+    "strict": 50.84657508155168,
+    "select": 54.85879425910232,
+    "stack": 64.53374080414106,
+    "+feat": 68.57348885867319,
+    "forest": 67.01987371027279,
+    "plain": 69.06642297807068,
+    "n_anomalies": 12.4,
+    "switch": 0.7,
+    "switch_strict": 0.2,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 6,
+     "stack": 6,
+     "stack+features": 2
+    }
+   },
+   "0.01": {
+    "free": 46.02652030001152,
+    "rule": 69.72684098491364,
+    "strict": 61.605229536559044,
+    "select": 55.43189008950619,
+    "stack": 67.6104517128887,
+    "+feat": 72.15096310696903,
+    "forest": 70.44454634485174,
+    "plain": 72.18256961609264,
+    "n_anomalies": 25.2,
+    "switch": 0.95,
+    "switch_strict": 0.6,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 7,
+     "stack+features": 8,
+     "stack": 4
+    }
+   },
+   "0.02": {
+    "free": 46.03361306395846,
+    "rule": 74.18627861663808,
+    "strict": 74.18627861663808,
+    "select": 56.4057414692429,
+    "stack": 71.31153725165936,
+    "+feat": 75.15308729848068,
+    "forest": 74.58512761078585,
+    "plain": 75.82942612811547,
+    "n_anomalies": 51.2,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 11,
+     "stack+features": 7,
+     "stack": 2
+    }
+   },
+   "0.05": {
+    "free": 46.015927378223246,
+    "rule": 78.49156948147723,
+    "strict": 78.49156948147723,
+    "select": 57.33620682670825,
+    "stack": 74.18531553560294,
+    "+feat": 77.78597004559737,
+    "forest": 78.7187690260846,
+    "plain": 79.33332119820129,
+    "n_anomalies": 129.35,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 7,
+     "forest": 13
+    }
+   },
+   "0.1": {
+    "free": 46.0335287373306,
+    "rule": 80.77085213585742,
+    "strict": 80.77085213585742,
+    "select": 57.392842625479076,
+    "stack": 75.77968091927025,
+    "+feat": 79.2353037198709,
+    "forest": 80.85790356605777,
+    "plain": 81.02963309960225,
+    "n_anomalies": 259.0,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 18,
+     "stack+features": 2
+    }
+   },
+   "0.2": {
+    "free": 46.0578405286118,
+    "rule": 82.61222424726861,
+    "strict": 82.61222424726861,
+    "select": 57.90787946080686,
+    "stack": 77.14191465116093,
+    "+feat": 80.54937488624064,
+    "forest": 82.61222424726861,
+    "plain": 82.510284441533,
+    "n_anomalies": 520.95,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 20
+    }
+   }
+  }
+ },
+ "questions": {
+  "n": 48921,
+  "anomaly_rate": 2.984403425931604,
+  "bank": 27,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 53.98976283462849,
+    "rule": 56.163961271527796,
+    "strict": 54.45538873509484,
+    "select": 56.642498523027186,
+    "stack": 60.087701751362395,
+    "+feat": 55.95212869526728,
+    "forest": 59.97372381228968,
+    "plain": 56.36704493428359,
+    "n_anomalies": 6.55,
+    "switch": 0.35,
+    "switch_strict": 0.05,
+    "below": 0.05,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 3,
+     "stack": 1,
+     "forest": 3
+    }
+   },
+   "0.01": {
+    "free": 54.013273830991615,
+    "rule": 58.31716031340917,
+    "strict": 55.30874674722801,
+    "select": 56.313688253463944,
+    "stack": 61.46027259515862,
+    "+feat": 56.25695212418056,
+    "forest": 62.05112846922991,
+    "plain": 57.40808565457729,
+    "n_anomalies": 12.85,
+    "switch": 0.55,
+    "switch_strict": 0.15,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 5,
+     "stack+features": 2,
+     "stack": 4
+    }
+   },
+   "0.02": {
+    "free": 54.00764977537409,
+    "rule": 61.514284032437004,
+    "strict": 57.14667367995405,
+    "select": 58.26855036494493,
+    "stack": 63.71527384952052,
+    "+feat": 59.56355640494151,
+    "forest": 64.37084407599873,
+    "plain": 59.93914172436864,
+    "n_anomalies": 28.3,
+    "switch": 0.75,
+    "switch_strict": 0.3,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 1,
+     "forest": 6,
+     "stack": 8
+    }
+   },
+   "0.05": {
+    "free": 53.98225546979053,
+    "rule": 67.49724123848101,
+    "strict": 66.89179763982455,
+    "select": 60.141051568340956,
+    "stack": 67.69855267557293,
+    "+feat": 66.05124995238097,
+    "forest": 67.76678612723164,
+    "plain": 62.86505997389903,
+    "n_anomalies": 73.6,
+    "switch": 1.0,
+    "switch_strict": 0.95,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 4,
+     "stack": 4,
+     "forest": 12
+    }
+   },
+   "0.1": {
+    "free": 53.928353897120886,
+    "rule": 70.26810122294566,
+    "strict": 70.2297364316739,
+    "select": 60.15381926529881,
+    "stack": 70.12643761800179,
+    "+feat": 70.87008811188107,
+    "forest": 69.89991922477135,
+    "plain": 64.90224840840088,
+    "n_anomalies": 145.75,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 8,
+     "forest": 7,
+     "stack+features": 5
+    }
+   },
+   "0.2": {
+    "free": 53.88644626075823,
+    "rule": 73.54075407553788,
+    "strict": 73.54075407553788,
+    "select": 60.16181455351591,
+    "stack": 72.18651599131445,
+    "+feat": 74.03179832196655,
+    "forest": 71.59206419881949,
+    "plain": 66.88612400562887,
+    "n_anomalies": 293.65,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 5,
+     "stack+features": 15
+    }
+   }
+  }
+ },
+ "t_finance": {
+  "n": 39357,
+  "anomaly_rate": 4.583682699392738,
+  "bank": 30,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 84.8609487653553,
+    "rule": 89.92669994549217,
+    "strict": 85.29488512064003,
+    "select": 84.40889972593308,
+    "stack": 88.68393270091956,
+    "+feat": 90.31121985331501,
+    "forest": 93.97145697989039,
+    "plain": 93.63624701056904,
+    "n_anomalies": 8.35,
+    "switch": 0.65,
+    "switch_strict": 0.05,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 10,
+     "forest": 3
+    }
+   },
+   "0.01": {
+    "free": 84.85936255126735,
+    "rule": 93.58622708794495,
+    "strict": 87.21407812614018,
+    "select": 85.157419178261,
+    "stack": 90.5581221671806,
+    "+feat": 92.61405597698071,
+    "forest": 94.97920051072481,
+    "plain": 94.40754536895602,
+    "n_anomalies": 17.05,
+    "switch": 0.9,
+    "switch_strict": 0.25,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 12,
+     "stack+features": 5,
+     "stack": 1
+    }
+   },
+   "0.02": {
+    "free": 84.8424481692883,
+    "rule": 94.04063038858894,
+    "strict": 92.209400914325,
+    "select": 86.07595297887342,
+    "stack": 91.32850461666119,
+    "+feat": 93.16598900129047,
+    "forest": 95.55366808309198,
+    "plain": 94.6554894918194,
+    "n_anomalies": 33.45,
+    "switch": 0.95,
+    "switch_strict": 0.75,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 11,
+     "stack": 2,
+     "stack+features": 6
+    }
+   },
+   "0.05": {
+    "free": 84.81918966643676,
+    "rule": 95.9518408574929,
+    "strict": 95.23609571549,
+    "select": 86.34100642514551,
+    "stack": 92.44386994934142,
+    "+feat": 94.19032995709641,
+    "forest": 96.16647462028226,
+    "plain": 95.22076099772934,
+    "n_anomalies": 88.45,
+    "switch": 1.0,
+    "switch_strict": 0.95,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 18,
+     "stack+features": 2
+    }
+   },
+   "0.1": {
+    "free": 84.8366734833812,
+    "rule": 96.51399694102402,
+    "strict": 96.51399694102402,
+    "select": 86.68230163480874,
+    "stack": 93.33847251827363,
+    "+feat": 94.74897937855802,
+    "forest": 96.59475539213577,
+    "plain": 95.63449855594949,
+    "n_anomalies": 181.25,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 19,
+     "stack+features": 1
+    }
+   },
+   "0.2": {
+    "free": 84.89354374522881,
+    "rule": 96.89005158427136,
+    "strict": 96.89005158427136,
+    "select": 86.91459263038266,
+    "stack": 94.32691700700433,
+    "+feat": 95.41680512309206,
+    "forest": 96.95194944013521,
+    "plain": 96.04673960470443,
+    "n_anomalies": 358.75,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 19,
+     "stack+features": 1
+    }
+   }
+  }
+ },
+ "elliptic": {
+  "n": 46564,
+  "anomaly_rate": 9.760759384932566,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 67.25919442509971,
+    "rule": 87.58207194079179,
+    "strict": 85.60869463614716,
+    "select": 87.51686326346196,
+    "stack": 86.61291445945629,
+    "+feat": 88.23696246185759,
+    "forest": 87.17048156551871,
+    "plain": 86.84173881376384,
+    "n_anomalies": 21.3,
+    "switch": 1.0,
+    "switch_strict": 0.9,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 12,
+     "stack": 3,
+     "forest": 5
+    }
+   },
+   "0.01": {
+    "free": 67.27212155661366,
+    "rule": 90.23226054137788,
+    "strict": 90.23226054137788,
+    "select": 87.26585336056104,
+    "stack": 87.74074856171173,
+    "+feat": 90.43656932971247,
+    "forest": 89.94125826742513,
+    "plain": 91.41446330834083,
+    "n_anomalies": 43.95,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 6,
+     "stack+features": 13,
+     "stack": 1
+    }
+   },
+   "0.02": {
+    "free": 67.27551584822349,
+    "rule": 92.5458036563635,
+    "strict": 92.57184280076548,
+    "select": 87.50523154142894,
+    "stack": 89.76763083158338,
+    "+feat": 92.60087654581304,
+    "forest": 92.69636788820257,
+    "plain": 93.73256296847748,
+    "n_anomalies": 91.65,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 8,
+     "stack+features": 12
+    }
+   },
+   "0.05": {
+    "free": 67.27911739499513,
+    "rule": 95.47210082014317,
+    "strict": 95.47210082014317,
+    "select": 87.52619237772268,
+    "stack": 92.43242560794512,
+    "+feat": 95.53734332327377,
+    "forest": 95.29953333260124,
+    "plain": 95.18542910027173,
+    "n_anomalies": 226.0,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 6,
+     "stack+features": 14
+    }
+   },
+   "0.1": {
+    "free": 67.27567099727095,
+    "rule": 97.02132706936389,
+    "strict": 97.02132706936389,
+    "select": 87.53087325526394,
+    "stack": 94.28567939784094,
+    "+feat": 97.07858997330067,
+    "forest": 96.79298981390941,
+    "plain": 96.04882799864151,
+    "n_anomalies": 458.55,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 15,
+     "forest": 5
+    }
+   },
+   "0.2": {
+    "free": 67.24196295974832,
+    "rule": 97.9334754285912,
+    "strict": 97.9334754285912,
+    "select": 87.54702954739834,
+    "stack": 95.70347098112975,
+    "+feat": 98.06295385026705,
+    "forest": 97.90920583786566,
+    "plain": 96.90276627254259,
+    "n_anomalies": 912.25,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 11,
+     "forest": 9
+    }
+   }
+  }
+ },
+ "elliptic_plus_plus": {
+  "n": 46564,
+  "anomaly_rate": 9.760759384932566,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 20,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 66.51717915666843,
+    "rule": 87.92039022196391,
+    "strict": 86.87398571096365,
+    "select": 88.24844752020644,
+    "stack": 87.27447121032738,
+    "+feat": 88.6142449399346,
+    "forest": 88.12356069576273,
+    "plain": 87.8775233655625,
+    "n_anomalies": 21.3,
+    "switch": 1.0,
+    "switch_strict": 0.95,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 4,
+     "stack+features": 10,
+     "stack": 6
+    }
+   },
+   "0.01": {
+    "free": 66.52921181013642,
+    "rule": 90.77720153006453,
+    "strict": 90.78070874312031,
+    "select": 88.28775005054857,
+    "stack": 88.26156736469129,
+    "+feat": 90.77384890257846,
+    "forest": 90.82207711961118,
+    "plain": 91.64330229495783,
+    "n_anomalies": 43.95,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 11,
+     "stack+features": 9
+    }
+   },
+   "0.02": {
+    "free": 66.53481070735677,
+    "rule": 93.14052078933392,
+    "strict": 93.14052078933392,
+    "select": 88.2830038098524,
+    "stack": 90.16015169108582,
+    "+feat": 92.92645294171984,
+    "forest": 93.4279704972626,
+    "plain": 93.87124058506016,
+    "n_anomalies": 91.65,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "forest": 11,
+     "stack+features": 9
+    }
+   },
+   "0.05": {
+    "free": 66.53671177296692,
+    "rule": 95.66007784349438,
+    "strict": 95.66007784349438,
+    "select": 88.3324682208929,
+    "stack": 92.68639443782043,
+    "+feat": 95.68116451714857,
+    "forest": 95.69976406267209,
+    "plain": 95.3396992110161,
+    "n_anomalies": 226.0,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 13,
+     "forest": 7
+    }
+   },
+   "0.1": {
+    "free": 66.53005956903937,
+    "rule": 97.10330496452839,
+    "strict": 97.10330496452839,
+    "select": 88.34957377795504,
+    "stack": 94.45593793412272,
+    "+feat": 97.1374692767167,
+    "forest": 97.0006873342146,
+    "plain": 96.29569613804907,
+    "n_anomalies": 458.55,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 14,
+     "forest": 6
+    }
+   },
+   "0.2": {
+    "free": 66.4958929823072,
+    "rule": 98.07103584192751,
+    "strict": 98.07411558143541,
+    "select": 88.3720060752608,
+    "stack": 95.8386876303017,
+    "+feat": 98.10989204503065,
+    "forest": 98.08146334776687,
+    "plain": 97.1241908075452,
+    "n_anomalies": 912.25,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 8,
+     "forest": 12
+    }
+   }
+  }
+ },
+ "dgraph": {
+  "n": 1225601,
+  "anomaly_rate": 1.2654199857865651,
+  "bank": 31,
+  "default": "EQ",
+  "features": true,
+  "draws": 5,
+  "alpha": 0.5,
+  "min_labeled": 5,
+  "seed_offset": 17,
+  "label_field": true,
+  "fracs": {
+   "0.005": {
+    "free": 47.36461975658989,
+    "rule": 67.93235365322853,
+    "strict": 67.93235365322853,
+    "select": 65.39376221118623,
+    "stack": 64.59583832962599,
+    "+feat": 68.519833143019,
+    "forest": 63.70490824372855,
+    "plain": 63.084001144227635,
+    "n_anomalies": 78.4,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack": 1,
+     "stack+features": 4
+    }
+   },
+   "0.01": {
+    "free": 47.370941169738046,
+    "rule": 70.69099964459338,
+    "strict": 70.69099964459338,
+    "select": 65.39350595697083,
+    "stack": 66.45460432329611,
+    "+feat": 70.69099964459338,
+    "forest": 65.16564044440028,
+    "plain": 64.88465461876146,
+    "n_anomalies": 152.4,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 5
+    }
+   },
+   "0.02": {
+    "free": 47.38631589976432,
+    "rule": 72.04711968666018,
+    "strict": 72.04711968666018,
+    "select": 65.40093158274348,
+    "stack": 67.6206542987719,
+    "+feat": 72.04711968666018,
+    "forest": 66.56141543875273,
+    "plain": 65.80728891880611,
+    "n_anomalies": 309.6,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 5
+    }
+   },
+   "0.05": {
+    "free": 47.37546004058932,
+    "rule": 72.90174943199432,
+    "strict": 72.90174943199432,
+    "select": 65.43122994618193,
+    "stack": 68.39607735688998,
+    "+feat": 72.90174943199432,
+    "forest": 67.58153631702314,
+    "plain": 66.85009805517885,
+    "n_anomalies": 778.0,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 5
+    }
+   },
+   "0.1": {
+    "free": 47.39406722025817,
+    "rule": 73.80343543322628,
+    "strict": 73.80343543322628,
+    "select": 65.44268624313604,
+    "stack": 69.32900924046359,
+    "+feat": 73.80343543322628,
+    "forest": 68.64459130489175,
+    "plain": 67.77624324506117,
+    "n_anomalies": 1569.8,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 5
+    }
+   },
+   "0.2": {
+    "free": 47.37428757461754,
+    "rule": 74.55760367236616,
+    "strict": 74.55760367236616,
+    "select": 65.41389632575277,
+    "stack": 70.17076936031147,
+    "+feat": 74.55760367236616,
+    "forest": 69.34237256695535,
+    "plain": 68.32526531572418,
+    "n_anomalies": 3087.4,
+    "switch": 1.0,
+    "switch_strict": 1.0,
+    "below": 0.0,
+    "below_strict": 0.0,
+    "choices": {
+     "stack+features": 5
+    }
+   }
+  }
+ }
+}
